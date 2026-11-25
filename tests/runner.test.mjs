@@ -101,3 +101,28 @@ test('실행 중 두 번째 startResume → started:false (프로젝트가 달�
     await waitIdle();
   } finally { delete process.env.FAKE_SLEEP; }
 });
+
+test('시간 초과 → 프로세스 종료, failed + 시간 초과 안내, 다음 이어가기 가능', async () => {
+  st.initStatus('slow1');
+  process.env.FAKE_EXIT = '0';
+  process.env.FAKE_SLEEP = '20000';
+  process.env.FAKE_STATE = 'awaiting_approval';
+  process.env.CUT_RESUME_TIMEOUT_MS = '300';
+  const t0 = Date.now();
+  try {
+    assert.equal(runner.startResume('slow1', { reason: 'x' }).started, true);
+    await waitIdle(5000);
+  } finally {
+    delete process.env.FAKE_SLEEP;
+    delete process.env.FAKE_STATE;
+    delete process.env.CUT_RESUME_TIMEOUT_MS;
+  }
+  assert.ok(Date.now() - t0 < 5000, '시간 초과로 바로 끝나야 함');
+  const s = st.readStatus('slow1');
+  assert.equal(s.project_state, 'failed');
+  assert.equal(s.log.at(-1).note, '이어가기 시간 초과 — Claude Code에서 직접 /cut resume slow1 를 실행해 주세요');
+  assert.ok(!fs.existsSync(path.join(root, 'projects/slow1/logs/resume.pending')));
+  // 죽은 프로세스가 나중에 상태를 바꾸지 않는다
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(st.readStatus('slow1').project_state, 'failed');
+});

@@ -2,13 +2,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_DIR, projectDir, writeJsonAtomic } from '../tools/lib/paths.mjs';
-import { spawnProgram } from '../tools/lib/proc.mjs';
+import { spawnProgram, killTree } from '../tools/lib/proc.mjs';
 import { readStatus, setProjectState } from '../tools/status.mjs';
 
 /** 한 번에 하나만 (모든 프로젝트 통틀어) */
 let current = null; // { id, proc }
 
 const failNote = (id) => `이어가기 실패 — Claude Code에서 직접 /cut resume ${id} 를 실행해 주세요`;
+const timeoutNote = (id) => `이어가기 시간 초과 — Claude Code에서 직접 /cut resume ${id} 를 실행해 주세요`;
+/** 이어가기 한 번의 최대 시간. 기본 90분 (테스트는 CUT_RESUME_TIMEOUT_MS) */
+const timeoutMs = () => Number(process.env.CUT_RESUME_TIMEOUT_MS) || 90 * 60 * 1000;
 const stoppedNote = (id) => `대시보드가 꺼져 이어가기가 중단됨 — Claude Code에서 직접 /cut resume ${id} 를 실행해 주세요`;
 
 /** 이어가기 진행 표시 파일: 대시보드가 실행 도중 꺼졌는지 다음 시작 때 알 수 있게 */
@@ -52,9 +55,11 @@ export function startResume(id, { reason = '' } = {}) {
   const args = [...lead, '-p', resumePrompt(id, reason), '--permission-mode', 'acceptEdits'];
 
   let finished = false;
-  const finish = (ok, detail) => {
+  let timer = null;
+  const finish = (ok, detail, note = failNote(id)) => {
     if (finished) return;
     finished = true;
+    clearTimeout(timer);
     if (current?.id === id) current = null;
     try { fs.writeSync(fd, `\n[이어가기 ${ok ? '끝' : '실패'}] ${detail}\n`); } catch {}
     try { fs.closeSync(fd); } catch {}
@@ -62,7 +67,7 @@ export function startResume(id, { reason = '' } = {}) {
     // 정상 종료여도 상태가 아직 'running'이면 Claude가 멈출 곳까지 가지 못한 것 → failed
     let stuck = false;
     if (ok) { try { stuck = readStatus(id).project_state === 'running'; } catch {} }
-    if (!ok || stuck) { try { setProjectState(id, 'failed', failNote(id)); } catch {} }
+    if (!ok || stuck) { try { setProjectState(id, 'failed', note); } catch {} }
   };
 
   let proc;
@@ -75,6 +80,12 @@ export function startResume(id, { reason = '' } = {}) {
   }
   current = { id, proc };
   try { writeJsonAtomic(pending, { pid: proc.pid ?? null, started_at: new Date().toISOString() }); } catch {}
+  // 멈춘 claude가 전역 잠금을 영원히 잡고 있지 않게: 시간이 지나면 프로세스째 끄고 failed
+  timer = setTimeout(() => {
+    try { killTree(proc); } catch {}
+    finish(false, `시간 초과 (${Math.round(timeoutMs() / 1000)}초)`, timeoutNote(id));
+  }, timeoutMs());
+  timer.unref?.();
   proc.on('error', (e) => finish(false, `실행 오류: ${e.message}`));
   proc.on('close', (code) => finish(code === 0, `종료 코드 ${code}`));
   return { started: true };
