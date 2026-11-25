@@ -1,0 +1,11 @@
+{
+  "engine": "http",
+  "timeout_sec": 180,
+  "voices": { "ko": "" },
+  "sample_rate": 44100,
+  "http": {
+    "url": "http://127.0.0.1:9890/tts",
+    "body": { "text": "{text}", "language": "korean" },
+    "response": "audio"
+  }
+}

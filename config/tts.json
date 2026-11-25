@@ -1,0 +1,6 @@
+{
+  "engine": "mock",
+  "timeout_sec": 120,
+  "voices": { "ko": "" },
+  "sample_rate": 44100
+}

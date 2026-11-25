@@ -1,0 +1,75 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { tempRoot } from './helpers.mjs';
+
+let R, tts, st, P;
+const commentary = {
+  clip: { start: 0, end: 30 },
+  lines: [
+    { id: 'l1', text: '짧은 해설입니다', onscreen_text: '', at: 1, gap: { start: 1, end: 6 }, required: false, mode: 'A', rewrite_count: 0 },
+    { id: 'l2', text: '이 문장은 훨씬 길어서 틈에 들어가지 않을 정도로 깁니다 정말로 아주 길어요', onscreen_text: '', at: 10, gap: { start: 10, end: 11 }, required: true, mode: 'A', rewrite_count: 0 },
+  ],
+};
+beforeEach(async () => {
+  R = tempRoot();
+  tts = await import('../tools/tts.mjs?' + Math.random());
+  st = await import('../tools/status.mjs?' + Math.random());
+  P = path.join(R, 'projects', 'p1');
+  fs.mkdirSync(P, { recursive: true });
+  fs.writeFileSync(path.join(P, '05_commentary.json'), JSON.stringify(commentary));
+  fs.mkdirSync(path.join(R, 'config'), { recursive: true });
+  st.initStatus('p1', { url: 'u', creatorId: 'c' });
+});
+const writeCfg = (c) => fs.writeFileSync(path.join(R, 'config', 'tts.json'), JSON.stringify(c));
+
+test('mock: 줄마다 wav, durations, plan 저장', async () => {
+  writeCfg({ engine: 'mock' });
+  const r = await tts.voiceProject('p1');
+  for (const l of commentary.lines) {
+    assert.ok(fs.existsSync(path.join(P, '06_voice', `${l.id}.wav`)));
+    assert.ok(r.durations[l.id] > 0);
+  }
+  const v = JSON.parse(fs.readFileSync(path.join(P, '06_voice', 'voice.json'), 'utf8'));
+  assert.equal(v.engine, 'mock');
+  assert.deepEqual(Object.keys(v.durations).sort(), ['l1', 'l2']);
+  assert.equal(v.plan.lines.length, 2);
+  assert.equal(st.readStatus('p1').stages.voice.state, 'done');
+});
+
+test('http ECONNREFUSED: 한국어 메시지, 2초 이내, voice failed', async () => {
+  writeCfg({ engine: 'http', timeout_sec: 2, http: { url: 'http://127.0.0.1:1/tts' } });
+  const t0 = Date.now();
+  await assert.rejects(tts.voiceProject('p1'), { message: 'Qwen3 TTS 서버가 꺼져 있습니다 — 클래식 저장소의 start-qwen3.bat을 실행해 주세요' });
+  assert.ok(Date.now() - t0 < 2500);
+  const s = st.readStatus('p1').stages.voice;
+  assert.equal(s.state, 'failed');
+  assert.match(s.note, /start-qwen3\.bat/);
+});
+
+test('replanProject: 모드를 B로 바꾸면 freeze', async () => {
+  writeCfg({ engine: 'mock' });
+  const r = await tts.voiceProject('p1');
+  assert.equal(r.plan.lines.find((l) => l.id === 'l1').freeze_sec, 0);
+  const c = JSON.parse(JSON.stringify(commentary));
+  c.lines[0].mode = 'B';
+  fs.writeFileSync(path.join(P, '05_commentary.json'), JSON.stringify(c));
+  const plan = tts.replanProject('p1');
+  const l1 = plan.lines.find((l) => l.id === 'l1');
+  assert.equal(l1.status, 'freeze');
+  assert.ok(l1.freeze_sec > 0);
+  const v = JSON.parse(fs.readFileSync(path.join(P, '06_voice', 'voice.json'), 'utf8'));
+  assert.deepEqual(v.plan, plan);
+  assert.deepEqual(v.durations, r.durations);
+});
+
+test('duration 누락 시 replan은 오류', async () => {
+  writeCfg({ engine: 'mock' });
+  await tts.voiceProject('p1');
+  const vf = path.join(P, '06_voice', 'voice.json');
+  const v = JSON.parse(fs.readFileSync(vf, 'utf8'));
+  delete v.durations.l2;
+  fs.writeFileSync(vf, JSON.stringify(v));
+  assert.throws(() => tts.replanProject('p1'), /l2/);
+});
