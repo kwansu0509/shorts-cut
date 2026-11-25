@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { root, REPO_DIR, projectDir, readJson, writeJsonAtomic } from '../tools/lib/paths.mjs';
 import { spawnProgram, spawnShell } from '../tools/lib/proc.mjs';
@@ -158,8 +159,14 @@ function approve(id) {
   if (!c.ok) return { code: 409, body: { ok: false, error: c.reasons.join(', '), reasons: c.reasons } };
   uploading.add(id);
   setProjectState(id, 'uploading', '사용자 승인');
-  writeJsonAtomic(path.join(projectDir(id), 'approval.json'), { approved_at: new Date().toISOString() });
-  const opts = { cwd: REPO_DIR, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] };
+  // 업로드 확인값: 메모리에서만 만들고 업로드 프로그램의 환경변수로만 넘긴다. 파일에는 sha256만 (Claude가 읽어도 업로드 불가)
+  const nonce = crypto.randomBytes(32).toString('hex');
+  const approvalFile = path.join(projectDir(id), 'approval.json');
+  const approvedAt = new Date().toISOString();
+  writeJsonAtomic(approvalFile, { approved_at: approvedAt, nonce_sha256: crypto.createHash('sha256').update(nonce).digest('hex') });
+  // 한 번 쓰고 나면 확인값을 지운다
+  const spendNonce = () => { try { writeJsonAtomic(approvalFile, { approved_at: approvedAt }); } catch {} };
+  const opts = { cwd: REPO_DIR, env: { ...process.env, SHORTS_UPLOAD_NONCE: nonce }, stdio: ['ignore', 'pipe', 'pipe'] };
   let p;
   try {
     p = process.env.SHORTS_UPLOAD_CMD
@@ -167,6 +174,7 @@ function approve(id) {
       : spawnProgram(process.execPath, [path.join(REPO_DIR, 'tools/upload-youtube.mjs'), id], opts);
   } catch (e) {
     uploading.delete(id);
+    spendNonce();
     markUploadFailed(id, errMsg(e));
     return { code: 500, body: { ok: false, error: errMsg(e) } };
   }
@@ -178,12 +186,14 @@ function approve(id) {
     if (done) return;
     done = true;
     uploading.delete(id);
+    spendNonce();
     markUploadFailed(id, errMsg(e));
   });
   p.on('close', (code) => {
     if (done) return;
     done = true;
     uploading.delete(id);
+    spendNonce();
     try {
       if (code === 0) recordUploaded(id);
       else {

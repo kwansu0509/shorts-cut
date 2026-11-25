@@ -1,14 +1,34 @@
 {
   "permissions": {
     "allow": [
-      "Bash(node tools/*)",
+      "Bash(node tools/checks.mjs:*)",
+      "Bash(node tools/checks.mjs *)",
+      "Bash(node tools/gaps.mjs:*)",
+      "Bash(node tools/gaps.mjs *)",
+      "Bash(node tools/history.mjs:*)",
+      "Bash(node tools/history.mjs *)",
+      "Bash(node tools/metadata.mjs:*)",
+      "Bash(node tools/metadata.mjs *)",
+      "Bash(node tools/render.mjs:*)",
+      "Bash(node tools/render.mjs *)",
+      "Bash(node tools/source.mjs:*)",
+      "Bash(node tools/source.mjs *)",
+      "Bash(node tools/status.mjs:*)",
+      "Bash(node tools/status.mjs *)",
+      "Bash(node tools/transcribe.mjs:*)",
+      "Bash(node tools/transcribe.mjs *)",
+      "Bash(node tools/tts.mjs:*)",
+      "Bash(node tools/tts.mjs *)",
+      "Bash(node tools/validate.mjs:*)",
+      "Bash(node tools/validate.mjs *)",
       "Bash(python tools/transcribe.py*)",
       "Edit(projects/**)",
       "Write(projects/**)"
     ],
     "deny": [
       "Bash(node tools/upload-youtube.mjs*)",
-      "Bash(node tools/auth-youtube.mjs*)"
+      "Bash(node tools/auth-youtube.mjs*)",
+      "Read(config/youtube-*.json)"
     ]
   }
 }

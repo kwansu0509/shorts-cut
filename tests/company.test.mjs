@@ -117,12 +117,22 @@ test('status.mjs·validate.mjs 인자는 실제 단계·상태·산출물 이름
   }
 });
 
+// 스킬·직원 지침이 실제로 쓰는 도구만 하나씩 허용한다 (node tools/* 처럼 넓게 열지 않는다)
+const ALLOWED_TOOLS = ['checks', 'gaps', 'history', 'metadata', 'render', 'source', 'status', 'transcribe', 'tts', 'validate'];
+
 test('settings: 허용·차단 목록이 정확히 승인된 것', () => {
   const s = JSON.parse(R('.claude/settings.json'));
   assert.deepEqual([...s.permissions.allow].sort(), [
-    'Bash(node tools/*)', 'Bash(python tools/transcribe.py*)', 'Edit(projects/**)', 'Write(projects/**)',
+    ...ALLOWED_TOOLS.flatMap((t) => [`Bash(node tools/${t}.mjs:*)`, `Bash(node tools/${t}.mjs *)`]),
+    'Bash(python tools/transcribe.py*)', 'Edit(projects/**)', 'Write(projects/**)',
   ].sort());
+  assert.ok(!s.permissions.allow.some((a) => /tools\/\*|upload-youtube|auth-youtube/.test(a)), '넓은 허용·업로드 허용 없음');
   assert.deepEqual([...s.permissions.deny].sort(), [
-    'Bash(node tools/auth-youtube.mjs*)', 'Bash(node tools/upload-youtube.mjs*)',
-  ]);
+    'Bash(node tools/auth-youtube.mjs*)', 'Bash(node tools/upload-youtube.mjs*)', 'Read(config/youtube-*.json)',
+  ].sort());
+});
+
+test('settings: 지침에 나오는 도구는 모두 허용 목록에 있고, 허용 목록에는 지침에 없는 도구가 없다', () => {
+  const used = new Set(DOCS.flatMap((d) => [...R(d).matchAll(/node tools\/([\w-]+)\.mjs/g)].map((m) => m[1])));
+  assert.deepEqual([...used].sort(), [...ALLOWED_TOOLS].sort());
 });

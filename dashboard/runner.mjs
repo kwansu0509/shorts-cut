@@ -72,7 +72,9 @@ export function startResume(id, { reason = '' } = {}) {
 
   let proc;
   try {
-    proc = spawnProgram(bin, args, { cwd: REPO_DIR, env: process.env, stdio: ['ignore', fd, fd] });
+    // 업로드 확인값은 claude에게 절대 넘기지 않는다
+    const { SHORTS_UPLOAD_NONCE: _n, ...env } = process.env;
+    proc = spawnProgram(bin, args, { cwd: REPO_DIR, env, stdio: ['ignore', fd, fd] });
   } catch (e) {
     current = { id, proc: null };
     finish(false, `실행 오류: ${e.message}`);

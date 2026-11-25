@@ -6,7 +6,7 @@
 ## 지켜야 할 원칙
 
 1. **확실하지 않으면 "확인 필요"라고 적는다.** 추측을 사실처럼 쓰지 않습니다. 근거가 있으면 [확인함], 없으면 [추정]이라고 표시합니다.
-2. **업로드는 절대 자동으로 하지 않는다.** 유튜브 업로드는 사람이 대시보드에서 승인한 뒤에만 실행합니다. `tools/upload-youtube.mjs`, `tools/auth-youtube.mjs`는 Claude가 직접 실행하지 않습니다(권한에서 deny).
+2. **업로드는 절대 자동으로 하지 않는다.** 유튜브 업로드는 사람이 대시보드에서 승인한 뒤에만 실행합니다. `tools/upload-youtube.mjs`, `tools/auth-youtube.mjs`는 Claude가 직접 실행하지 않습니다(권한에서 deny). `.claude/settings.json`은 지침이 쓰는 도구만 하나씩 허용합니다. 또 업로드 도구는 상태가 `uploading`이고 대시보드가 승인 때 환경변수로만 넘기는 확인값(`approval.json`에는 sha256만)이 맞을 때만 동작합니다.
 3. **키·토큰·비밀번호를 출력하지 않는다.** 로그, 대화, 커밋 어디에도 남기지 않습니다. `config/youtube-*.json`은 git에 올리지 않습니다.
 4. **외부 프로그램은 `tools/lib/proc.mjs`로만 실행한다.** 윈도우가 1차 플랫폼입니다.
 5. **JSON 파일 쓰기는 `writeJsonAtomic`으로 한다.** 저장소 루트는 `tools/lib/paths.mjs`의 `root()`이며, 테스트에서는 `SHORTS_ROOT` 임시 폴더를 씁니다.

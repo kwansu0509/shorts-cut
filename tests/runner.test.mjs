@@ -25,6 +25,7 @@ before(async () => {
 test('성공 스크립트(상태를 넘김) → 로그 파일 생성, 넘긴 상태 유지, 프롬프트 정확, 표시 파일 삭제', async () => {
   process.env.FAKE_EXIT = '0';
   process.env.FAKE_STATE = 'awaiting_approval';
+  process.env.SHORTS_UPLOAD_NONCE = 'should-not-leak';
   let r;
   try {
     r = runner.startResume('ok1', { reason: '구간 선택' });
@@ -34,7 +35,7 @@ test('성공 스크립트(상태를 넘김) → 로그 파일 생성, 넘긴 상
     assert.ok(pend.started_at);
     assert.ok('pid' in pend);
     await waitIdle();
-  } finally { delete process.env.FAKE_STATE; }
+  } finally { delete process.env.FAKE_STATE; delete process.env.SHORTS_UPLOAD_NONCE; }
   assert.ok(!fs.existsSync(path.join(root, 'projects/ok1/logs/resume.pending')));
   const logs = fs.readdirSync(path.join(root, 'projects/ok1/logs'));
   assert.equal(logs.length, 1);
@@ -42,6 +43,7 @@ test('성공 스크립트(상태를 넘김) → 로그 파일 생성, 넘긴 상
   assert.match(fs.readFileSync(path.join(root, 'projects/ok1/logs', logs[0]), 'utf8'), /가짜 claude 실행/);
   assert.equal(st.readStatus('ok1').project_state, 'awaiting_approval');
   const call = JSON.parse(fs.readFileSync(process.env.MARK, 'utf8').trim().split('\n').pop());
+  assert.equal(call.has_upload_nonce, false, '업로드 확인값은 claude에게 넘기지 않음');
   assert.deepEqual(call.args, ['-p', '.claude/skills/cut/SKILL.md를 읽고 프로젝트 ok1를 이어서 진행해. 이유: 구간 선택', '--permission-mode', 'acceptEdits']);
 });
 

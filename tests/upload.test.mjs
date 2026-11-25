@@ -27,3 +27,32 @@ test('config overrides apply; null creator still works; #Shorts not doubled', ()
   assert.equal(r.snippet.categoryId, '22');
   assert.equal((r.snippet.description.match(/#Shorts/g) ?? []).length, 1);
 });
+
+test('업로드 문지기: 대시보드 승인 확인값(nonce)이 없거나 틀리면 거절, 맞으면 인증 확인 단계로', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const crypto = await import('node:crypto');
+  const { tempRoot } = await import('./helpers.mjs');
+  const { initStatus, setProjectState } = await import('../tools/status.mjs');
+  const { uploadYoutube } = await import('../tools/upload-youtube.mjs');
+  const root = tempRoot();
+  initStatus('up1');
+  const nonce = crypto.randomBytes(32).toString('hex');
+  const approval = path.join(root, 'projects', 'up1', 'approval.json');
+  fs.writeFileSync(approval, JSON.stringify({ approved_at: 'x', nonce_sha256: crypto.createHash('sha256').update(nonce).digest('hex') }));
+  const prev = process.env.SHORTS_UPLOAD_NONCE;
+  try {
+    // 상태가 uploading이 아니면 확인값이 맞아도 거절
+    process.env.SHORTS_UPLOAD_NONCE = nonce;
+    await assert.rejects(uploadYoutube('up1'), /대시보드에서 \[승인\]/);
+    setProjectState('up1', 'uploading');
+    delete process.env.SHORTS_UPLOAD_NONCE;
+    await assert.rejects(uploadYoutube('up1'), /대시보드에서 \[승인\]/);
+    process.env.SHORTS_UPLOAD_NONCE = 'f'.repeat(64);
+    await assert.rejects(uploadYoutube('up1'), /대시보드에서 \[승인\]/);
+    process.env.SHORTS_UPLOAD_NONCE = nonce;
+    await assert.rejects(uploadYoutube('up1'), /유튜브 인증이 없습니다/);
+  } finally {
+    if (prev === undefined) delete process.env.SHORTS_UPLOAD_NONCE; else process.env.SHORTS_UPLOAD_NONCE = prev;
+  }
+});

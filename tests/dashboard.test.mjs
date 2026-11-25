@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { tempRoot, makeTestVideo } from './helpers.mjs';
 
 const FAKE = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
+const FAKE_UP = fileURLToPath(new URL('./fixtures/fake-upload.mjs', import.meta.url));
 const CH = 'UC' + 'c'.repeat(22);
 let root, server, base, mark, upmark, st, runner, creators;
 const H = { 'X-Shorts': '1' };
@@ -42,7 +43,8 @@ before(async () => {
   process.env.UPMARK = upmark;
   process.env.CUT_CLAUDE_CMD = `node ${FAKE}`;
   process.env.FAKE_STATE = 'awaiting_approval'; // 가짜 claude가 스킬처럼 다음 멈춤 상태로 넘긴다
-  process.env.SHORTS_UPLOAD_CMD = `node -e "require('fs').appendFileSync(process.env.UPMARK,process.argv[1])"`;
+  process.env.SHORTS_UPLOAD_CMD = `node ${FAKE_UP}`;
+  process.env.NONCEMARK = path.join(root, 'nonce-mark.json');
   process.env.SHORTS_RENDER_PRESET = 'ultrafast';
   st = await import('../tools/status.mjs');
   creators = await import('../tools/creators.mjs');
@@ -237,6 +239,14 @@ test('approve → 업로드 명령 1번, uploaded, 두 번째 approve 거절', a
   assert.equal(fs.readFileSync(upmark, 'utf8'), 'ready1');
   assert.ok(fs.existsSync(path.join(pdir('ready1'), 'approval.json')));
   assert.equal(st.readStatus('ready1').stages.upload.state, 'done');
+  // 확인값은 업로드 프로그램의 환경변수로만, 파일에는 sha256만. 끝나면 지운다
+  const { nonce, approval } = rj(process.env.NONCEMARK);
+  assert.match(nonce, /^[0-9a-f]{64}$/);
+  const crypto = await import('node:crypto');
+  assert.equal(approval.nonce_sha256, crypto.createHash('sha256').update(nonce).digest('hex'));
+  assert.ok(!JSON.stringify(approval).includes(nonce));
+  assert.equal(process.env.SHORTS_UPLOAD_NONCE, undefined, '대시보드 자신의 환경에는 남기지 않음');
+  assert.ok(await waitFor(() => !('nonce_sha256' in rj(path.join(pdir('ready1'), 'approval.json')))), '쓴 뒤 확인값 삭제');
   const d = await (await fetch(`${base}/api/projects/ready1`)).json();
   assert.equal(d.video, '/files/ready1/07_render/final.mp4');
 });

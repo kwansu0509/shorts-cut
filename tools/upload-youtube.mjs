@@ -1,9 +1,11 @@
 // 승인된 프로젝트를 이 채널의 YouTube 계정으로 업로드한다 (클래식 채널과 인증·포트 분리)
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { root, projectDir, readJson, writeJsonAtomic, cliMain } from './lib/paths.mjs';
 import { buildDescription } from './metadata.mjs';
 import { getCreator } from './creators.mjs';
+import { readStatus } from './status.mjs';
 
 const PRIVATE_NOTE = '미검증 API 프로젝트는 비공개로 고정됩니다 — 유튜브 스튜디오에서 공개로 전환하세요';
 
@@ -17,7 +19,28 @@ export function buildYoutubeRequest(metadata, config, creator, source) {
   };
 }
 
+const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+
+/**
+ * 업로드 문지기: 대시보드 [승인]으로 실행된 경우만 통과.
+ * 대시보드는 승인 때마다 확인값(nonce)을 메모리에서 만들어 이 프로그램의 환경변수(SHORTS_UPLOAD_NONCE)로만 넘기고,
+ * approval.json에는 그 sha256만 적는다. 그래서 파일을 읽을 수 있어도 확인값은 알 수 없다.
+ */
+export function assertApproved(projectId) {
+  const NOT = '업로드는 대시보드에서 [승인]을 눌렀을 때만 할 수 있습니다';
+  const state = readStatus(projectId).project_state;
+  if (state !== 'uploading') throw new Error(`${NOT} (현재 상태: ${state})`);
+  let approval = null;
+  try { approval = readJson(path.join(projectDir(projectId), 'approval.json')); } catch { approval = null; }
+  const nonce = process.env.SHORTS_UPLOAD_NONCE;
+  if (!nonce || typeof approval?.nonce_sha256 !== 'string') throw new Error(`${NOT} — 승인 확인값이 없습니다`);
+  const a = Buffer.from(sha256(nonce), 'hex');
+  const b = Buffer.from(approval.nonce_sha256, 'hex');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw new Error(`${NOT} — 승인 확인값이 맞지 않습니다`);
+}
+
 export async function uploadYoutube(projectId) {
+  assertApproved(projectId);
   const { google } = await import('googleapis');
   const dir = projectDir(projectId);
   const credFile = path.join(root(), 'config/youtube-credentials.json');
