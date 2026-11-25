@@ -20,11 +20,12 @@ description: 쇼츠 컷 팀장. "/cut <유튜브 링크>"로 허락받은 해외
   ```
   node tools/status.mjs project <id> failed --note "<무엇이 안 됐고, 사람이 무엇을 하면 되는지>"
   ```
+  `--note "..."`(그리고 모든 명령의 따옴표 안)에 오류 메시지·수정 요청 같은 자유 글을 넣을 때는 `"`, `$`, `` ` `` 문자를 지우고 넣는다(명령이 깨지거나 엉뚱하게 실행되지 않게).
   마지막에 `node tools/status.mjs get <id>`로 `project_state`가 `running`이 아닌지 **직접 확인**하고 끝낸다.
 - 모든 도구는 결과를 JSON 한 줄로 출력한다. `"ok":false`면 실패다. 실패를 성공이라고 보고하지 않는다.
-- 직원이 끝나면 보고만 믿지 말고 `node tools/status.mjs get <id>`로 그 단계가 `done`인지, 산출물 파일이 있는지 **직접 확인**한다.
+- 직원이 끝나면 보고만 믿지 말고 `node tools/status.mjs get <id>`로 그 단계가 `done`인지, 산출물 파일이 있는지 **직접 확인**한다. 파일 확인은 Read/Glob 도구로 한다(`ls`, `test` 같은 셸 명령은 쓰지 않는다 — 대시보드 실행에서는 막혀 있다).
 - 직원 산출물을 팀장이 대신 고쳐 쓰지 않는다. 고칠 것이 있으면 해당 직원을 다시 부른다(같은 일로 최대 1번 더).
-- 오래 걸리는 도구(`transcribe.mjs`, `tts.mjs`, `render.mjs`)는 Bash 도구의 timeout을 최대(600000)로 준다. 그래도 끝나지 않으면 백그라운드로 실행하고 끝날 때까지 기다린다. 중간에 포기하고 끝내지 않는다.
+- 오래 걸리는 도구(`transcribe.mjs`, `tts.mjs`, `render.mjs`)는 Bash 도구의 timeout을 최대(600000)로 준다. 시간 초과로 끝나면 같은 명령을 **한 번만** 다시 실행한다. 그래도 안 되면 `failed`와 "<단계> 시간 초과 — Claude Code에서 직접 /cut resume <id> 를 실행해 주세요" 안내를 남기고 끝낸다. 백그라운드 실행·잠깐 기다리기(sleep)·반복 확인은 하지 않는다.
 - `config/whisper.json`이나 `config/tts.json`의 `engine`이 `mock`이면 "테스트 모드로 진행"이라고 알린다.
 
 ## 재사용 콘텐츠 원칙 (스펙 7절 — 모든 직원에게 지킨다)
@@ -68,8 +69,8 @@ description: 쇼츠 컷 팀장. "/cut <유튜브 링크>"로 허락받은 해외
 ## A. `/cut <링크>` — 새로 시작
 
 1. 링크가 없으면 사용자에게 유튜브 링크를 물어본다.
-2. 영상 ID를 링크에서 읽는다: `youtube.com/watch?v=<ID>`, `youtu.be/<ID>`, `youtube.com/shorts/<ID>` (ID는 11글자). 유튜브 영상 링크가 아니면 그렇게 말하고 끝낸다(아직 프로젝트를 만들지 않았으므로 상태 변경 없음).
-3. 프로젝트 ID: `YYYYMMDD-HHmm-<영상ID>` (지금 시각, 예: `20261125-1930-dQw4w9WgXcQ`). 시각은 `date +%Y%m%d-%H%M` 등으로 확인한다.
+2. 프로젝트 ID 만들기: `node tools/status.mjs newid "<링크>"` → 결과의 `id`(`YYYYMMDD-HHmm-<영상ID>`, 지금 시각, 예: `20261125-1930-dQw4w9WgXcQ`)를 쓴다. 직접 만들지 않는다.
+3. `"ok":false`(유튜브 영상 링크가 아님)면 그렇게 말하고 끝낸다(아직 프로젝트를 만들지 않았으므로 상태 변경 없음).
 4. `node tools/status.mjs init <id> --url "<링크>"`
 5. `node tools/source.mjs <id> "<링크>"`
    - 실패하면: 오류(`error`)를 쉬운 말로 전하고 → `node tools/status.mjs project <id> failed --note "<이유> — 대시보드 [원작자]에서 원작자와 허락 기록을 등록한 뒤 다시 /cut 해 주세요"` → 끝.
@@ -101,6 +102,7 @@ claude -p ".claude/skills/cut/SKILL.md를 읽고 프로젝트 <id>를 이어서 
 
 1. `node tools/status.mjs get <id>` — 없으면 "그런 프로젝트가 없습니다"라고 말하고 끝낸다.
    `project_state`가 `uploading` 또는 `uploaded`면 아무것도 바꾸지 않고 "이미 업로드 중이거나 업로드됨"이라고 보고하고 끝낸다.
+   `upload_failed`면 할 작업이 없다(영상은 이미 승인 대기와 같은 상태): 상태를 바꾸지 않고 "업로드가 실패했습니다 — 대시보드에서 이유를 보고 다시 [승인]을 눌러 주세요"라고 보고하고 끝낸다.
 2. 진행 중임을 표시: `node tools/status.mjs project <id> running --note "이어가기"`
 3. `node tools/status.mjs next <id>` → `next`를 본다.
 4. 아래 표대로 시작점을 고른다(위에서부터 처음 맞는 줄):

@@ -22,7 +22,7 @@
 ## 단계와 상태
 
 단계: source → transcript → translation → candidates → commentary → voice → render → review → metadata → upload.
-`node tools/status.mjs init|set|project|get|next <id> ...`로 `projects/<id>/status.json`을 다룹니다. `next`는 아직 끝나지 않은 첫 단계를 알려 줍니다.
+`node tools/status.mjs init|set|project|get|next <id> ...`로 `projects/<id>/status.json`을 다룹니다. 새 프로젝트 ID는 `node tools/status.mjs newid <유튜브링크>`로 만듭니다. `next`는 아직 끝나지 않은 첫 단계를 알려 줍니다.
 
 ## 테스트
 

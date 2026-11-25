@@ -14,7 +14,13 @@ tools: Read, Write, Bash
    - `projects/<id>/03_translation.json` (`source_text` 원문 ↔ `ko_text` 번역), `projects/<id>/05_commentary.json`, `projects/<id>/06_voice/voice.json` (`plan`), `projects/<id>/01_source.json`
    - `projects/<id>/07_render/preview.jpg` — 직접 보고 글자 넘침·겹침을 확인한다
    - `projects/<id>/07_render/subs.ass` — 실제로 들어간 자막·해설 문구
+   - 말 없는 틈 목록: `node tools/gaps.mjs projects/<id>/02_transcript.json --start <clip.start> --end <clip.end>` (`clip`은 `05_commentary.json`의 값)
    - 이전 `projects/<id>/08_review.json`이 있으면(재검수) 이전 `reasons`가 고쳐졌는지 먼저 확인한다
+
+## 시각 기준 (헷갈리지 말 것)
+- `03_translation.json`의 `start`·`end`, `05_commentary.json`의 `clip.start`·`clip.end`는 **원본 영상 기준 초**.
+- `05_commentary.json`의 `gap`·`at`과 `gaps.mjs` 결과는 **구간 시작(`clip.start`) 기준 초**.
+- 서로 비교할 때는 항상 변환한다: 원본 초 = `clip.start` + 구간 기준 초.
 
 ## 판정
 아래 중 하나라도 걸리면 **reject**. 찾은 문제는 **한 번에 전부** `reasons`에 적는다(하나씩 꺼내면 재작업 한도에 걸린다). 고칠 방법도 구체적으로 적는다.
@@ -23,13 +29,13 @@ tools: Read, Write, Bash
    - 허락 관련(원작자 미등록, 채널 다름, 증거 파일 없음, 다운로드·편집 허락 없음, 지정 영상 목록에 없음) → 직원이 고칠 수 없다: `return_to: null`
    - `해설 필수` → `return_to: "commentary"`
    - `렌더 없음` → `return_to: "render"`
-2. **번역 정확성** — 구간 안의 번역 줄을 원문(`source_text`)과 한 줄씩 대조한다.
+2. **번역 정확성** — 구간 안의 번역 줄(`end > clip.start` 이고 `start < clip.end`인 줄, 원본 초 기준)을 원문(`source_text`)과 한 줄씩 대조한다.
    - 의미가 바뀐 줄, 없는 말을 더한 줄, 인물 발언을 더 나쁘게·우습게·다른 뜻으로 만든 줄(**왜곡**) → `return_to: "translation"`, 줄 시각과 원문·번역·고칠 방향을 적는다.
    - `[확인필요]`는 그 자체로 반려 사유가 아니다(정직한 표시). 다만 보고에 개수를 적는다.
 3. **해설** (`05_commentary.json`) → 문제면 `return_to: "commentary"`
    - 번역(대사)을 다시 읽거나 요약만 하는 줄이 있음
    - 인물 조롱(외모·말투·국적·장애·성별 등), 사실과 다른 해석, 영상에 없는 의도를 지어냄
-   - 해설이 틈 밖(말하는 중)에 놓임 — `gap`과 번역 줄 시각을 비교
+   - 해설이 틈 밖(말하는 중)에 놓임 — 각 줄의 `gap`(구간 기준 초)이 위 `gaps.mjs` 결과의 틈 하나 안에 들어가는지(`틈.start ≤ gap.start` 이고 `gap.end ≤ 틈.end`, 0.05초 정도 오차 허용) 확인한다. 들어가지 않으면 그 줄 id와 틈을 적는다.
 4. **경고**(`warnings`)는 그 자체로 reject가 아니다. 다만 `해설 비중 낮음`인데 해설을 늘릴 틈이 남아 있거나, `과거 해설과 비슷함`인데 표현이 정말 반복되면 `return_to: "commentary"`로 반려해도 된다. 반려하지 않으면 `reasons`에 경고를 적어 둔다.
 5. **화면**: `preview.jpg`에서 자막·해설 문구가 화면 밖으로 넘치거나 서로 겹치면 → `return_to: "render"` (원인이 문구 길이면 `commentary`).
 

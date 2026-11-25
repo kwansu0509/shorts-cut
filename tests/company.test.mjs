@@ -68,9 +68,21 @@ test('cut 스킬: 시작·대기·이어가기·대시보드 실행 진입점', 
   for (const s of [
     'waiting_choice', 'awaiting_approval', 'resume', '이어서 진행해', '04_choice.json', 'revision.json', 'rewrite_count',
     'needs_rewrite', '해설을 직접 줄이거나 B로 바꿔 주세요', '대시보드 [원작자]', 'status.mjs next', 'status.mjs init',
-    'source.mjs', 'transcribe.mjs', 'tts.mjs', 'render.mjs', 'checks.mjs check', 'return_to', '최종 판단은 유튜브',
+    'status.mjs newid', 'upload_failed', 'source.mjs', 'transcribe.mjs', 'tts.mjs', 'render.mjs', 'checks.mjs check', 'return_to', '최종 판단은 유튜브',
     'translator', 'clip-picker', 'commentator', 'reviewer', 'packager',
   ]) assert.ok(t.includes(s), s);
+});
+
+test('cut 스킬: 백그라운드 대기·date 명령을 쓰지 않는다', () => {
+  const t = R(SKILL);
+  assert.doesNotMatch(t, /백그라운드로 실행/);
+  assert.doesNotMatch(t, /\bdate \+/);
+});
+
+test('reviewer: 틈 비교는 gaps.mjs와 clip.start 변환으로', () => {
+  const t = R('.claude/agents/04-reviewer.md');
+  assert.ok(t.includes('node tools/gaps.mjs projects/<id>/02_transcript.json --start <clip.start> --end <clip.end>'));
+  assert.ok(t.includes('clip.start'));
 });
 
 test('업로드·인증 도구는 어떤 지침에도 실행 명령으로 나오지 않는다', () => {
@@ -92,7 +104,7 @@ test('status.mjs·validate.mjs 인자는 실제 단계·상태·산출물 이름
     const t = R(d);
     for (const m of t.matchAll(/status\.mjs (\w+)(?: ([^\s`]+))?(?: ([^\s`]+))?(?: ([^\s`]+))?/g)) {
       const [, cmd, , a, b] = m;
-      assert.ok(['init', 'set', 'project', 'get', 'next'].includes(cmd), `${d}: status.mjs ${cmd}`);
+      assert.ok(['init', 'set', 'project', 'get', 'next', 'newid'].includes(cmd), `${d}: status.mjs ${cmd}`);
       if (cmd === 'set') {
         if (!a.startsWith('<')) assert.ok(STAGES.includes(a), `${d}: 단계 ${a}`);
         if (b && !b.startsWith('<')) assert.ok(STAGE_STATES.includes(b), `${d}: 상태 ${b}`);

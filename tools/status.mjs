@@ -53,12 +53,24 @@ export function nextStage(projectId) {
   return STAGES.find((k) => s.stages[k].state !== 'done') ?? null;
 }
 
-cliMain(import.meta.url, ({ pos, opts }) => {
+/** 새 프로젝트 ID: YYYYMMDD-HHmm-<영상ID> (현지 시각) */
+export function makeProjectId(videoId, date = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}-${videoId}`;
+}
+
+cliMain(import.meta.url, async ({ pos, opts }) => {
   const [cmd, id, a, b] = pos;
+  if (cmd === 'newid') {
+    // source.mjs가 status.mjs를 가져오므로 순환을 피하려고 여기서만 불러온다
+    const { parseVideoId } = await import('./source.mjs');
+    const videoId = parseVideoId(id);
+    return { id: makeProjectId(videoId), video_id: videoId };
+  }
   if (cmd === 'init') return { status: initStatus(id, { url: opts.url ?? '', creatorId: opts.creator ?? '' }) };
   if (cmd === 'set') return { status: setStage(id, a, b, opts.note ?? '') };
   if (cmd === 'project') return { status: setProjectState(id, a, opts.note ?? '') };
   if (cmd === 'get') return { status: readStatus(id) };
   if (cmd === 'next') return { next: nextStage(id) };
-  throw new Error('사용법: status.mjs init|set|project|get|next <id> ...');
+  throw new Error('사용법: status.mjs init|set|project|get|next <id> ... | newid <유튜브링크>');
 });
