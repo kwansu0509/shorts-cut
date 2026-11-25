@@ -1,0 +1,1 @@
+{"type":"object","required":["lines"],"properties":{"lines":{"type":"array","items":{"type":"object","required":["start","end","source_text","ko_text"],"properties":{"start":{"type":"number","minimum":0},"end":{"type":"number","minimum":0},"source_text":{"type":"string"},"ko_text":{"type":"string"}}}}}}
