@@ -35,7 +35,8 @@ tools: Read, Write, Bash
 3. **해설** (`05_commentary.json`) → 문제면 `return_to: "commentary"`
    - 번역(대사)을 다시 읽거나 요약만 하는 줄이 있음
    - 인물 조롱(외모·말투·국적·장애·성별 등), 사실과 다른 해석, 영상에 없는 의도를 지어냄
-   - 해설이 틈 밖(말하는 중)에 놓임 — 각 줄의 `gap`(구간 기준 초)이 위 `gaps.mjs` 결과의 틈 하나 안에 들어가는지(`틈.start ≤ gap.start` 이고 `gap.end ≤ 틈.end`, 0.05초 정도 오차 허용) 확인한다. 들어가지 않으면 그 줄 id와 틈을 적는다.
+   - 해설이 틈 밖(말하는 중)에 놓임 — `node tools/validate.mjs commentary projects/<id>/05_commentary.json`이 `02_transcript.json`으로 **계산해서** 검사한다(틈이 구간 안, `gap.start ≤ at ≤ gap.end`, 말과 0.05초 넘게 겹치지 않음). `"ok":false`면 그 오류(줄 id 포함)를 그대로 적어 reject. 아주 짧은 틈까지 보려면 위 `gaps.mjs` 명령 끝에 `--min-gap 0`.
+   - 길이 0초 틈(`gap.start = gap.end`)이 말 경계에 있고 `required: true`인 줄은 **올바른 정지 화면(B) 줄**이다 — 반려하지 않는다.
 4. **경고**(`warnings`)는 그 자체로 reject가 아니다. 다만 `해설 비중 낮음`인데 해설을 늘릴 틈이 남아 있거나, `과거 해설과 비슷함`인데 표현이 정말 반복되면 `return_to: "commentary"`로 반려해도 된다. 반려하지 않으면 `reasons`에 경고를 적어 둔다.
 5. **화면**: `preview.jpg`에서 자막·해설 문구가 화면 밖으로 넘치거나 서로 겹치면 → `return_to: "render"` (원인이 문구 길이면 `commentary`).
 

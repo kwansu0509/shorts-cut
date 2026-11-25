@@ -17,6 +17,7 @@ tools: Read, Write, Bash
    - 기존 `projects/<id>/05_commentary.json` — 있으면(수정·다시 쓰기) 그것에서 시작한다.
 3. 말 없는 틈 찾기 (결과는 **구간 시작 기준 초**):
    `node tools/gaps.mjs projects/<id>/02_transcript.json --start <구간 시작초> --end <구간 끝초>`
+   기본은 0.4초 이상 틈만 보여 준다. 아주 짧은 틈까지 보려면 끝에 `--min-gap 0`을 붙인다.
 4. 과거 해설 확인: `node tools/history.mjs list` — 최근 업로드의 `commentary_text`와 **다른 표현·다른 농담**을 쓴다. 같은 말버릇·같은 문장 틀을 되풀이하지 않는다(자동 검수가 비슷하면 경고한다).
 
 ## 해설 원칙 (반드시)
@@ -32,9 +33,12 @@ tools: Read, Write, Bash
 - `id`: `c1`, `c2`, … 겹치지 않게.
 - `text`: TTS가 읽을 문장. 숫자·영문은 읽는 소리대로(예: "3배" → "세 배", "NBA" → "엔비에이").
 - `onscreen_text`: 화면에 노란색으로 띄울 짧은 강조 문구(10자 안팎, 없으면 `""`). 번역 자막과 같은 말을 쓰지 않는다.
-- `gap`: `gaps.mjs`가 준 틈 `{start, end}` 그대로(구간 시작 기준 초).
-- `at`: 해설을 시작할 시각 = `gap.start`와 같은 값.
+- `gap`: `gaps.mjs`가 준 틈 `{start, end}` 그대로(구간 시작 기준 초). 틈 하나 **안**이어야 한다(말하는 구간과 0.05초 넘게 겹치면 검증에서 막힌다).
+- `at`: 해설을 시작할 시각. `gap.start` ≤ `at` ≤ `gap.end` (보통 `gap.start`와 같은 값).
 - `required`: 이 줄이 빠지면 영상이 이해 안 되는 꼭 필요한 해설이면 `true`. 틈이 1초도 안 되는데 꼭 필요하면 `true`로 두면 정지 화면(B)으로 들어간다.
+- **틈이 아예 없는 곳**(말이 쉬지 않고 이어짐)에 꼭 필요한 해설은, 말이 끝나거나 시작하는 **경계 시각** t에 길이 0초 틈 `{"start": t, "end": t}`, `at: t`, `required: true`로 둔다. 이것은 **올바른 B 줄**이다(그 순간 화면을 멈추고 해설). 길이 0초 틈은 `required: true`일 때만 쓸 수 있다.
+- 구간 안에 틈도 말 경계도 쓸 수 없어 해설을 **하나도** 넣을 수 없으면 억지로 넣지 말고
+  `node tools/status.mjs set <id> commentary failed --note "해설 넣을 자리 없음 — 다른 구간을 골라 주세요"`로 끝내고 그렇게 보고한다.
 - `mode`: 새로 쓰는 줄은 `"auto"`. 사람이 대시보드에서 `A`/`B`로 바꾼 줄은 **그대로 둔다**.
 - `rewrite_count`: 새 줄은 `0`. 기존 줄은 그 값을 유지한다(다시 쓰기 때만 +1).
 - `clip`: 팀장이 준 구간 `{start, end}` (원본 영상 기준 초).
@@ -58,6 +62,6 @@ tools: Read, Write, Bash
 ```
 
 ## 끝
-1. `node tools/validate.mjs commentary projects/<id>/05_commentary.json` — `"ok":false`면(해설 0개, id 중복, 틈 끝이 시작보다 앞섬 등) 고쳐서 `ok`가 나올 때까지 다시 검증한다.
+1. `node tools/validate.mjs commentary projects/<id>/05_commentary.json` — `"ok":false`면(해설 0개, id 중복, 틈이 구간 밖, `at`이 틈 밖, 틈이 말하는 구간과 겹침, required 아닌 0초 틈 등 — 같은 폴더의 `02_transcript.json`으로 계산해 줄 id와 함께 알려 준다) 고쳐서 `ok`가 나올 때까지 다시 검증한다.
 2. `node tools/status.mjs set <id> commentary done`
 3. 보고(짧게): 줄 수, 예상 해설 비중, 수정 요청을 어떻게 반영했는지, 다시 쓴 줄.

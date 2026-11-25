@@ -8,6 +8,7 @@ import { root, projectDir, readJson, readConfig, writeJsonAtomic, cliMain } from
 import { probeDuration } from './audio-cut.mjs';
 import { planFit } from './fit.mjs';
 import { setStage } from './status.mjs';
+import { validateArtifact } from './validate.mjs';
 
 const fill = (s, vars) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 const fillDeep = (o, vars) => (typeof o === 'string' ? fill(o, vars) : Array.isArray(o) ? o.map((x) => fillDeep(x, vars)) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fillDeep(v, vars)])) : o);
@@ -114,6 +115,12 @@ export async function voiceProject(id) {
   const commentary = readJson(path.join(dir, '05_commentary.json'));
   safeStage(id, 'working');
   try {
+    // 해설 자리 검사는 validate.mjs에 있다(commentator가 실행). 음성을 만들기 전에 같은 검사를 한 번 더 한다
+    const tf = path.join(dir, '02_transcript.json');
+    if (fs.existsSync(tf)) {
+      const r = validateArtifact('commentary', commentary, { speech: readJson(tf).speech ?? [] });
+      if (!r.ok) throw new Error(`해설 위치 오류: ${r.errors.join(' | ')}`);
+    }
     const durations = {};
     for (const line of commentary.lines) {
       const r = await synthesizeSpeech(line.text, path.join(dir, '06_voice', `${line.id}.wav`), config);

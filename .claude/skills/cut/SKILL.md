@@ -130,12 +130,14 @@ claude -p ".claude/skills/cut/SKILL.md를 읽고 프로젝트 <id>를 이어서 
    - `revision.json`이 있으면(사람의 수정 요청 목록, `[{note, at}]`) **마지막 항목의 `note`**를 "사람의 수정 요청: <note>"로 전달하고, 이전 항목은 참고로 함께 준다.
    - 검수 반려로 다시 부르는 경우 `08_review.json`의 `reasons`를 전달한다.
 4. `commentary`가 `done`인지 확인 → C2.
+   - commentator가 `commentary`를 `failed`, note "해설 넣을 자리 없음"으로 끝냈으면 → `failed --note "해설 넣을 자리 없음 — 대시보드에서 [다른 구간 고르기]로 다른 구간을 골라 주세요"` → 끝.
 
 ### C2. 해설 음성 (voice)
 
 1. `node tools/tts.mjs <id>` → 줄마다 음성을 만들고 실제 길이로 틈 맞추기 계획(`06_voice/voice.json`의 `plan`)을 쓴다.
    - "Qwen3 TTS 서버가 꺼져 있습니다" 오류면 다시 시도하지 말고 `failed --note "Qwen3 TTS 서버가 꺼져 있습니다 — 클래식 저장소의 start-qwen3.bat을 실행한 뒤 대시보드에서 다시 이어가 주세요"`로 끝낸다. (`/cut resume <id>`를 직접 실행해도 된다.)
    - "예상 길이 <n>초: 30~59초여야 합니다" 오류(구간 길이 + 정지 화면(B) 시간이 59초를 넘음)면 다시 시도하지 말고 `failed --note "예상 길이 <n>초 — 대시보드에서 정지 화면(B) 해설을 A로 바꾸거나, [다른 구간 고르기]로 다른 구간을 골라 주세요"`로 끝낸다.
+   - "해설 위치 오류: …"(해설이 틈 밖·말과 겹침) 오류면 그 오류를 전달해 **commentator**를 한 번 더 부르고(C1의 3~4) 다시 `tts.mjs`. 또 같은 오류면 `failed --note "해설 위치 오류 — <오류 요약>. 대시보드에서 [수정 요청]으로 알려 주세요"` → 끝.
 2. `plan.needs_rewrite`가 비어 있으면 C4, 아니면 C3.
 
 ### C3. 다시 쓰기 (틈보다 긴 해설)

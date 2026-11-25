@@ -26,8 +26,19 @@ export function findGaps(speech, clip, { minGap = 0.4 } = {}) {
   return gaps;
 }
 
+const USAGE = '사용법: gaps.mjs <02_transcript.json> --start <구간 시작초> --end <구간 끝초> [--min-gap 0.4]';
+const num = (v) => (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : NaN);
+
 cliMain(import.meta.url, ({ pos, opts }) => {
-  // gaps.mjs <02_transcript.json> --start 10 --end 40 [--minGap 0.4]
+  // gaps.mjs <02_transcript.json> --start 10 --end 40 [--min-gap 0.4]  (--min-gap 0 이면 아주 짧은 틈까지)
+  if (!pos[0]) throw new Error(USAGE);
+  const start = num(opts.start);
+  const end = num(opts.end);
+  if (Number.isNaN(start) || Number.isNaN(end)) throw new Error(`--start와 --end에 숫자(초)를 적어 주세요 — ${USAGE}`);
+  if (end <= start) throw new Error(`--start(${start})보다 --end(${end})가 커야 합니다 — ${USAGE}`);
+  const mg = opts['min-gap'] ?? opts.minGap;
+  const minGap = mg === undefined ? 0.4 : num(mg);
+  if (Number.isNaN(minGap) || minGap < 0) throw new Error(`--min-gap에는 0 이상의 숫자(초)를 적어 주세요 — ${USAGE}`);
   const t = readJson(pos[0]);
-  return { gaps: findGaps(t.speech, { start: Number(opts.start), end: Number(opts.end) }, { minGap: opts.minGap ? Number(opts.minGap) : 0.4 }) };
+  return { gaps: findGaps(t.speech ?? [], { start, end }, { minGap }) };
 });

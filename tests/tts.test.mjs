@@ -103,3 +103,16 @@ test('정지 화면까지 더한 예상 길이가 59초를 넘으면 voice faile
 test('projectedSec: 구간 길이 + 정지 시간 합', () => {
   assert.equal(tts.projectedSec({ start: 10, end: 50 }, { lines: [{ freeze_sec: 1.2 }, { freeze_sec: 0 }, { freeze_sec: 0.3 }] }), 41.5);
 });
+
+test('02_transcript.json이 있으면 음성 만들기 전에 해설 자리를 검사 (말과 겹치면 voice failed)', async () => {
+  writeCfg({ engine: 'mock' });
+  // l1 틈 1~6초인데 2~4초에 말이 있다
+  fs.writeFileSync(path.join(P, '02_transcript.json'), JSON.stringify({ engine: 'mock', speech: [{ start: 2, end: 4 }, { start: 12, end: 20 }] }));
+  await assert.rejects(tts.voiceProject('p1'), /해설 위치 오류: 해설 l1: 틈\(1~6초\)이 말하는 구간과 겹칩니다/);
+  assert.equal(st.readStatus('p1').stages.voice.state, 'failed');
+  assert.ok(!fs.existsSync(path.join(P, '06_voice', 'l1.wav')), '음성을 만들기 전에 멈춤');
+  // 말이 틈 밖에만 있으면 통과
+  fs.writeFileSync(path.join(P, '02_transcript.json'), JSON.stringify({ engine: 'mock', speech: [{ start: 6, end: 10 }, { start: 11, end: 20 }] }));
+  await tts.voiceProject('p1');
+  assert.equal(st.readStatus('p1').stages.voice.state, 'done');
+});
