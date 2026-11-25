@@ -1,0 +1,17 @@
+{
+  "language": "en",
+  "segments": [
+    { "start": 0.5, "end": 3.0, "text": " Hello everyone, welcome back.", "words": [
+      { "start": 0.5, "end": 1.0, "word": " Hello" },
+      { "start": 1.1, "end": 1.6, "word": " everyone," },
+      { "start": 1.8, "end": 2.2, "word": " welcome" },
+      { "start": 2.3, "end": 3.0, "word": " back." }
+    ] },
+    { "start": 5.0, "end": 8.0, "text": " Today we play a sonata.", "words": [
+      { "start": 5.0, "end": 5.4, "word": " Today" },
+      { "start": 5.5, "end": 5.8, "word": " we" },
+      { "start": 6.5, "end": 6.9, "word": " play" },
+      { "start": 7.0, "end": 8.0, "word": " a sonata." }
+    ] }
+  ]
+}
