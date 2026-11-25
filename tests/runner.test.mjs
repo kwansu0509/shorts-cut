@@ -22,19 +22,51 @@ before(async () => {
   for (const id of ['ok1', 'bad1', 'busy1', 'busy2']) st.initStatus(id);
 });
 
-test('성공 스크립트 → 로그 파일 생성, 상태 유지, 프롬프트 정확', async () => {
+test('성공 스크립트(상태를 넘김) → 로그 파일 생성, 넘긴 상태 유지, 프롬프트 정확, 표시 파일 삭제', async () => {
   process.env.FAKE_EXIT = '0';
-  const r = runner.startResume('ok1', { reason: '구간 선택' });
-  assert.deepEqual(r, { started: true });
-  assert.equal(runner.isRunning('ok1'), true);
-  await waitIdle();
+  process.env.FAKE_STATE = 'awaiting_approval';
+  let r;
+  try {
+    r = runner.startResume('ok1', { reason: '구간 선택' });
+    assert.deepEqual(r, { started: true });
+    assert.equal(runner.isRunning('ok1'), true);
+    const pend = JSON.parse(fs.readFileSync(path.join(root, 'projects/ok1/logs/resume.pending'), 'utf8'));
+    assert.ok(pend.started_at);
+    assert.ok('pid' in pend);
+    await waitIdle();
+  } finally { delete process.env.FAKE_STATE; }
+  assert.ok(!fs.existsSync(path.join(root, 'projects/ok1/logs/resume.pending')));
   const logs = fs.readdirSync(path.join(root, 'projects/ok1/logs'));
   assert.equal(logs.length, 1);
   assert.match(logs[0], /^resume-.+\.log$/);
   assert.match(fs.readFileSync(path.join(root, 'projects/ok1/logs', logs[0]), 'utf8'), /가짜 claude 실행/);
-  assert.equal(st.readStatus('ok1').project_state, 'running');
+  assert.equal(st.readStatus('ok1').project_state, 'awaiting_approval');
   const call = JSON.parse(fs.readFileSync(process.env.MARK, 'utf8').trim().split('\n').pop());
   assert.deepEqual(call.args, ['-p', '.claude/skills/cut/SKILL.md를 읽고 프로젝트 ok1를 이어서 진행해. 이유: 구간 선택', '--permission-mode', 'acceptEdits']);
+});
+
+test('exit 0 인데 상태가 그대로 running → failed', async () => {
+  st.initStatus('stuck1');
+  process.env.FAKE_EXIT = '0';
+  assert.equal(runner.startResume('stuck1', { reason: 'x' }).started, true);
+  await waitIdle();
+  const s = st.readStatus('stuck1');
+  assert.equal(s.project_state, 'failed');
+  assert.ok(s.log.at(-1).note.includes('/cut resume stuck1'));
+});
+
+test('recoverInterrupted: 표시 파일 있으면 failed + 삭제, 없으면 running 그대로', () => {
+  st.initStatus('gone1');
+  st.initStatus('manual1');
+  fs.mkdirSync(path.join(root, 'projects/gone1/logs'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'projects/gone1/logs/resume.pending'), JSON.stringify({ pid: 1, started_at: 'x' }));
+  assert.equal(runner.recoverInterrupted('gone1'), true);
+  assert.equal(runner.recoverInterrupted('manual1'), false);
+  const s = st.readStatus('gone1');
+  assert.equal(s.project_state, 'failed');
+  assert.equal(s.log.at(-1).note, '대시보드가 꺼져 이어가기가 중단됨 — Claude Code에서 직접 /cut resume gone1 를 실행해 주세요');
+  assert.ok(!fs.existsSync(path.join(root, 'projects/gone1/logs/resume.pending')));
+  assert.equal(st.readStatus('manual1').project_state, 'running');
 });
 
 test('exit 1 → failed, note에 /cut resume', async () => {

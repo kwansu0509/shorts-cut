@@ -39,6 +39,7 @@ before(async () => {
   process.env.MARK = mark;
   process.env.UPMARK = upmark;
   process.env.CUT_CLAUDE_CMD = `node ${FAKE}`;
+  process.env.FAKE_STATE = 'awaiting_approval'; // 가짜 claude가 스킬처럼 다음 멈춤 상태로 넘긴다
   process.env.SHORTS_UPLOAD_CMD = `node -e "require('fs').appendFileSync(process.env.UPMARK,process.argv[1])"`;
   st = await import('../tools/status.mjs');
   creators = await import('../tools/creators.mjs');
@@ -102,7 +103,9 @@ test('없는 후보 번호 → 400', async () => {
 });
 
 test('choose → 04_choice.json, running, 가짜 claude 실행', async () => {
+  process.env.FAKE_SLEEP = '400';
   const r = await post('/api/projects/choice1/choose', { index: 2 });
+  delete process.env.FAKE_SLEEP;
   assert.equal(r.status, 202);
   const c = rj(path.join(pdir('choice1'), '04_choice.json'));
   assert.equal(c.index, 2);
@@ -112,13 +115,14 @@ test('choose → 04_choice.json, running, 가짜 claude 실행', async () => {
   await waitIdle();
   const m = marks().at(-1);
   assert.ok(m.args[1].includes('프로젝트 choice1를 이어서 진행해. 이유: 구간 선택'));
-  assert.equal(st.readStatus('choice1').project_state, 'running', '성공 종료는 상태를 건드리지 않음');
+  assert.equal(st.readStatus('choice1').project_state, 'awaiting_approval', '스킬이 넘긴 상태는 그대로');
+  assert.ok(!fs.existsSync(path.join(pdir('choice1'), 'logs', 'resume.pending')));
 });
 
 test('revise: 상태·note 검사, revision.json 누적, commentary rejected, 이어가기', async () => {
   makeProject('rev1', 'awaiting_approval');
   assert.equal((await post('/api/projects/rev1/revise', { note: '  ' })).status, 400);
-  assert.equal((await post('/api/projects/choice1/revise', { note: '다시' })).status, 409);
+  assert.equal((await post('/api/projects/userrun/revise', { note: '다시' })).status, 409);
   const r = await post('/api/projects/rev1/revise', { note: '첫 문장을 더 짧게' });
   assert.equal(r.status, 202);
   await waitIdle();
@@ -140,7 +144,7 @@ test('mode: 검증 → 400 / 상태 → 409', async () => {
   makeProject('mode1', 'awaiting_approval');
   assert.equal((await post('/api/projects/mode1/mode', { lineId: 'zz', mode: 'B' })).status, 400);
   assert.equal((await post('/api/projects/mode1/mode', { lineId: 'l1', mode: 'C' })).status, 400);
-  assert.equal((await post('/api/projects/choice1/mode', { lineId: 'l1', mode: 'B' })).status, 409);
+  assert.equal((await post('/api/projects/userrun/mode', { lineId: 'l1', mode: 'B' })).status, 409);
 });
 
 test('mode A로 바꿔 다시 쓰기가 필요 → 이어가기', async () => {
@@ -153,7 +157,7 @@ test('mode A로 바꿔 다시 쓰기가 필요 → 이어가기', async () => {
   assert.ok(marks().at(-1).args[1].includes('프로젝트 mode2를 이어서 진행해. 이유: 해설 다시 쓰기'));
 });
 
-test('mode B → 대시보드에서 바로 렌더, 실패하면 failed + 이유', async () => {
+test('mode B → 대시보드에서 바로 렌더, 실패하면 failed + 이유, 표시 파일 정리', async () => {
   makeProject('mode3', 'awaiting_approval');
   const before = marks().length;
   const r = await post('/api/projects/mode3/mode', { lineId: 'l1', mode: 'B' });
@@ -162,6 +166,7 @@ test('mode B → 대시보드에서 바로 렌더, 실패하면 failed + 이유'
   assert.ok(await waitFor(() => st.readStatus('mode3').project_state === 'failed'));
   assert.match(st.readStatus('mode3').log.at(-1).note, /원본 영상이 없습니다/);
   assert.equal(marks().length, before, 'claude는 부르지 않음');
+  assert.ok(await waitFor(() => !fs.existsSync(path.join(pdir('mode3'), '07_render', 'rerender.pending'))));
 });
 
 test('허락 증거 없는 프로젝트 approve → 409, 이유에 허락 증거 파일 없음', async () => {
@@ -240,4 +245,51 @@ test('SSE /events 는 프로젝트 변경을 알린다', async () => {
   while (!got.includes('ready0') && Date.now() - t0 < 5000) got += new TextDecoder().decode((await reader.read()).value);
   ac.abort();
   assert.match(got, /"project_id":"ready0"/);
+});
+
+async function approvableProject(id) {
+  makeProject(id, 'awaiting_approval');
+  wj(path.join(pdir(id), '08_review.json'), { verdict: 'pass' });
+  fs.mkdirSync(path.join(pdir(id), '07_render'), { recursive: true });
+  fs.copyFileSync(path.join(pdir('ready1'), '07_render', 'final.mp4'), path.join(pdir(id), '07_render', 'final.mp4'));
+}
+
+test('다시 렌더 표시 파일이 있으면 approve → 409, 상세 can_approve도 거절', async () => {
+  await approvableProject('rr1');
+  wj(path.join(pdir('rr1'), '07_render', 'rerender.pending'), { started_at: 'x' });
+  const r = await post('/api/projects/rr1/approve');
+  assert.equal(r.status, 409);
+  assert.match((await r.json()).error, /다시 렌더 중/);
+  const d = await (await fetch(`${base}/api/projects/rr1`)).json();
+  assert.equal(d.can_approve.ok, false);
+  assert.equal(st.readStatus('rr1').project_state, 'awaiting_approval');
+});
+
+test('자동 검수가 실패하면(01_source.json 손상) approve → 409 자동 검수 실패', async () => {
+  await approvableProject('bad2');
+  fs.writeFileSync(path.join(pdir('bad2'), '01_source.json'), '{ 깨진 json');
+  const r = await post('/api/projects/bad2/approve');
+  assert.equal(r.status, 409);
+  assert.match((await r.json()).error, /^자동 검수 실패: /);
+  assert.equal(st.readStatus('bad2').project_state, 'awaiting_approval');
+});
+
+test('서버 시작: 다시 렌더·이어가기 표시 파일 → failed + 삭제, 표시 없는 running은 그대로', async () => {
+  makeProject('rrstop', 'awaiting_approval');
+  wj(path.join(pdir('rrstop'), '07_render', 'rerender.pending'), { started_at: 'x' });
+  makeProject('resstop', 'running');
+  wj(path.join(pdir('resstop'), 'logs', 'resume.pending'), { pid: 1, started_at: 'x' });
+  makeProject('manual2', 'running');
+  const { createDashboardServer } = await import('../dashboard/server.mjs');
+  const s2 = createDashboardServer();
+  s2.close();
+  let s = st.readStatus('rrstop');
+  assert.equal(s.project_state, 'failed');
+  assert.equal(s.log.at(-1).note, '다시 렌더가 중단됨 — 해설 방식을 다시 골라 주세요');
+  assert.ok(!fs.existsSync(path.join(pdir('rrstop'), '07_render', 'rerender.pending')));
+  s = st.readStatus('resstop');
+  assert.equal(s.project_state, 'failed');
+  assert.equal(s.log.at(-1).note, '대시보드가 꺼져 이어가기가 중단됨 — Claude Code에서 직접 /cut resume resstop 를 실행해 주세요');
+  assert.ok(!fs.existsSync(path.join(pdir('resstop'), 'logs', 'resume.pending')));
+  assert.equal(st.readStatus('manual2').project_state, 'running');
 });

@@ -13,7 +13,7 @@ import { readHistory, addVideo, markUploaded } from '../tools/history.mjs';
 import { replanProject } from '../tools/tts.mjs';
 import { renderProject } from '../tools/render.mjs';
 import { planFit } from '../tools/fit.mjs';
-import { startResume, isRunning } from './runner.mjs';
+import { startResume, isRunning, recoverInterrupted } from './runner.mjs';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
@@ -32,6 +32,15 @@ const errMsg = (e) => String(e?.message ?? e);
 // 이 서버 안에서 진행 중인 일 (업로드·다시 렌더)
 const uploading = new Set();
 const rendering = new Set();
+// 해설 방식 변경 후 다시 렌더 중 표시 파일 (대시보드가 도중에 꺼져도 남는다)
+const rerenderFile = (id) => path.join(projectDir(id), '07_render', 'rerender.pending');
+const RERENDER_REASON = '다시 렌더 중 — 끝날 때까지 승인할 수 없음';
+/** canApprove + 다시 렌더 표시 파일 검사 */
+function approvable(id) {
+  const c = canApprove(id);
+  if (!fs.existsSync(rerenderFile(id))) return c;
+  return { ok: false, reasons: [...c.reasons, RERENDER_REASON] };
+}
 const busy = (id) => uploading.has(id) || rendering.has(id) || isRunning(id);
 
 function listProjects() {
@@ -50,7 +59,7 @@ function projectDetail(id) {
   return {
     status: readStatus(id),
     checks: tryJson(path.join(dir, '08_checks.json')),
-    can_approve: canApprove(id),
+    can_approve: approvable(id),
     candidates: tryJson(path.join(dir, '04_candidates.json')),
     commentary: tryJson(path.join(dir, '05_commentary.json')),
     plan: voice?.plan ?? null,
@@ -123,8 +132,8 @@ function containedFile(base, rel) {
 function approve(id) {
   if (busy(id)) return { code: 409, body: { ok: false, error: '이미 처리 중인 작업이 있습니다' } };
   // 승인 직전에 허락·해설·렌더 검수를 새로 돌려 최신 상태로 판단
-  try { autoChecks(id); } catch {}
-  const c = canApprove(id);
+  try { autoChecks(id); } catch (e) { return { code: 409, body: { ok: false, error: `자동 검수 실패: ${errMsg(e)}` } }; }
+  const c = approvable(id);
   if (!c.ok) return { code: 409, body: { ok: false, error: c.reasons.join(', '), reasons: c.reasons } };
   uploading.add(id);
   setProjectState(id, 'uploading', '사용자 승인');
@@ -230,13 +239,16 @@ function changeMode(id, body) {
     return { code: r.code, body: { ...r.body, action: 'rewrite', plan } };
   }
   rendering.add(id);
+  writeJsonAtomic(rerenderFile(id), { started_at: new Date().toISOString() });
   (async () => {
     try {
       await renderProject(id);
       autoChecks(id);
+      fs.rmSync(rerenderFile(id), { force: true });
       setProjectState(id, 'awaiting_approval', `해설 ${lineId} 방식 ${mode}로 다시 렌더함`);
     } catch (e) {
       try { setProjectState(id, 'failed', `다시 렌더 실패: ${errMsg(e)}`); } catch {}
+      try { fs.rmSync(rerenderFile(id), { force: true }); } catch {}
     } finally { rendering.delete(id); }
   })();
   return { code: 202, body: { ok: true, action: 'render', plan } };
@@ -267,7 +279,17 @@ export function createDashboardServer() {
 
   // 대시보드를 끄고 켜는 사이 '업로드 중'에 멈춘 프로젝트는 실패로 돌려 다시 승인할 수 있게.
   // 'running'은 그대로 둔다 — 사용자가 Claude Code에서 직접 돌리는 중일 수 있다.
-  for (const p of listProjects()) if (p.project_state === 'uploading') setProjectState(p.project_id, 'upload_failed', '대시보드 재시작으로 업로드가 중단됨 — 다시 승인하세요');
+  for (const p of listProjects()) {
+    const id = p.project_id;
+    if (p.project_state === 'uploading') setProjectState(id, 'upload_failed', '대시보드 재시작으로 업로드가 중단됨 — 다시 승인하세요');
+    // 다시 렌더 도중 꺼짐 → final.mp4가 바꾼 해설 방식과 맞지 않을 수 있다
+    if (fs.existsSync(rerenderFile(id)) && !rendering.has(id)) {
+      setProjectState(id, 'failed', '다시 렌더가 중단됨 — 해설 방식을 다시 골라 주세요');
+      fs.rmSync(rerenderFile(id), { force: true });
+    }
+    // 대시보드가 시작한 이어가기가 도중에 꺼짐 (표시 파일 없는 running은 그대로)
+    recoverInterrupted(id);
+  }
 
   const server = http.createServer(async (req, res) => {
     try {
