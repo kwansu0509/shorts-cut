@@ -31,6 +31,8 @@ function makeProject(id, state, { line = {}, duration = 2.5 } = {}) {
   wj(path.join(pdir(id), '06_voice', 'voice.json'), { engine: 'mock', durations: { l1: duration }, plan: { lines: [], needs_rewrite: [] } });
   if (state !== 'running') st.setProjectState(id, state);
 }
+/** 승인 직전처럼 렌더·검수·제목 단계를 done으로 */
+const finishStages = (id) => { for (const s of ['render', 'review', 'metadata']) st.setStage(id, s, 'done'); };
 
 before(async () => {
   root = tempRoot();
@@ -41,6 +43,7 @@ before(async () => {
   process.env.CUT_CLAUDE_CMD = `node ${FAKE}`;
   process.env.FAKE_STATE = 'awaiting_approval'; // 가짜 claude가 스킬처럼 다음 멈춤 상태로 넘긴다
   process.env.SHORTS_UPLOAD_CMD = `node -e "require('fs').appendFileSync(process.env.UPMARK,process.argv[1])"`;
+  process.env.SHORTS_RENDER_PRESET = 'ultrafast';
   st = await import('../tools/status.mjs');
   creators = await import('../tools/creators.mjs');
   runner = await import('../dashboard/runner.mjs');
@@ -172,6 +175,7 @@ test('mode B → 대시보드에서 바로 렌더, 실패하면 failed + 이유,
 test('허락 증거 없는 프로젝트 approve → 409, 이유에 허락 증거 파일 없음', async () => {
   creators.saveCreator({ channel_id: CH, channel_name: '원작', download_edit_permitted: true, evidence: [] });
   makeProject('ready1', 'awaiting_approval');
+  finishStages('ready1');
   wj(path.join(pdir('ready1'), '08_review.json'), { verdict: 'pass' });
   const r = await post('/api/projects/ready1/approve');
   assert.equal(r.status, 409);
@@ -249,6 +253,7 @@ test('SSE /events 는 프로젝트 변경을 알린다', async () => {
 
 async function approvableProject(id) {
   makeProject(id, 'awaiting_approval');
+  finishStages(id);
   wj(path.join(pdir(id), '08_review.json'), { verdict: 'pass' });
   fs.mkdirSync(path.join(pdir(id), '07_render'), { recursive: true });
   fs.copyFileSync(path.join(pdir('ready1'), '07_render', 'final.mp4'), path.join(pdir(id), '07_render', 'final.mp4'));
@@ -292,4 +297,38 @@ test('서버 시작: 다시 렌더·이어가기 표시 파일 → failed + 삭�
   assert.equal(s.log.at(-1).note, '대시보드가 꺼져 이어가기가 중단됨 — Claude Code에서 직접 /cut resume resstop 를 실행해 주세요');
   assert.ok(!fs.existsSync(path.join(pdir('resstop'), 'logs', 'resume.pending')));
   assert.equal(st.readStatus('manual2').project_state, 'running');
+});
+
+/** 실제로 다시 렌더할 수 있는 프로젝트 (원본 32초, 해설 1줄 + 음성 파일) */
+async function renderableProject(id, { doneStages = [] } = {}) {
+  makeProject(id, 'awaiting_approval', { line: { mode: 'A', rewrite_count: 0 }, duration: 1.5 });
+  const dir = pdir(id);
+  await makeTestVideo(path.join(dir, 'source', 'original.mp4'), 32);
+  wj(path.join(dir, '01_source.json'), { url: 'https://youtu.be/abcdefghijk', video_id: 'abcdefghijk', channel_id: CH, file: 'source/original.mp4' });
+  const c = rj(path.join(dir, '05_commentary.json'));
+  c.clip = { start: 0, end: 31 };
+  wj(path.join(dir, '05_commentary.json'), c);
+  await makeTestVideo(path.join(dir, '06_voice', 'tmp.mp4'), 1.5);
+  const { execFileSync } = await import('node:child_process');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', path.join(dir, '06_voice', 'tmp.mp4'), '-vn', '-ac', '1', path.join(dir, '06_voice', 'l1.wav')]);
+  for (const s of doneStages) st.setStage(id, s, 'done');
+}
+
+test('mode B 다시 렌더 성공 + 검수·제목이 끝나 있으면 → awaiting_approval', async () => {
+  await renderableProject('mrok', { doneStages: ['commentary', 'voice', 'render', 'review', 'metadata'] });
+  assert.equal((await post('/api/projects/mrok/mode', { lineId: 'l1', mode: 'B' })).status, 202);
+  assert.ok(await waitFor(() => !fs.existsSync(path.join(pdir('mrok'), '07_render', 'rerender.pending')), 60000));
+  const s = st.readStatus('mrok');
+  assert.equal(s.project_state, 'awaiting_approval', JSON.stringify(s.log.at(-1)));
+});
+
+test('mode B 다시 렌더 성공이어도 검수·제목 단계가 waiting이면 → failed + /cut resume 안내', async () => {
+  await renderableProject('mrwait', { doneStages: ['commentary', 'voice', 'render'] });
+  st.setProjectState('mrwait', 'failed', '이어가기 실패');
+  assert.equal((await post('/api/projects/mrwait/mode', { lineId: 'l1', mode: 'B' })).status, 202);
+  assert.ok(await waitFor(() => !fs.existsSync(path.join(pdir('mrwait'), '07_render', 'rerender.pending')), 60000));
+  const s = st.readStatus('mrwait');
+  assert.equal(s.project_state, 'failed');
+  assert.match(s.log.at(-1).note, /\/cut resume mrwait/);
+  assert.equal(s.stages.render.state, 'done');
 });

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tempRoot, makeTestVideo } from './helpers.mjs';
 import { saveCreator, addEvidence } from '../tools/creators.mjs';
-import { initStatus, setProjectState } from '../tools/status.mjs';
+import { initStatus, setProjectState, setStage } from '../tools/status.mjs';
 import { writeJsonAtomic } from '../tools/lib/paths.mjs';
 import { autoChecks, canApprove, similarity } from '../tools/checks.mjs';
 import { addVideo, markUploaded, readHistory } from '../tools/history.mjs';
@@ -26,6 +26,7 @@ async function setup({ lines = 2, voiceSec = 2, modes = ['A', 'A'] } = {}) {
   writeJsonAtomic(path.join(dir, '06_voice', 'voice.json'), { durations, plan: { lines: ls.map((l, i) => ({ id: l.id, mode: modes[i] ?? 'A', freeze_sec: 0, status: 'ok' })) } });
   await makeTestVideo(path.join(dir, '07_render', 'final.mp4'), 10);
   writeJsonAtomic(path.join(dir, '08_review.json'), { verdict: 'pass', return_to: null, reasons: [] });
+  for (const s of ['render', 'review', 'metadata']) setStage(id, s, 'done');
   return { root, id, dir };
 }
 
@@ -81,4 +82,16 @@ test('과거 해설 유사·정지 화면 경고, 이력', async () => {
   assert.ok(r.warnings.includes('과거 해설과 비슷함'));
   assert.ok(r.warnings.includes('정지 화면 많음'));
   assert.ok(r.max_similarity > 0.5);
+});
+
+test('수정 요청으로 단계가 되돌려졌으면 예전 08_review.json pass가 남아 있어도 승인 불가', async () => {
+  const { id } = await setup({ voiceSec: 3 });
+  autoChecks(id);
+  assert.equal(canApprove(id).ok, true);
+  // 해설부터 다시: voice·render·review·metadata가 waiting, 예전 08_review.json(pass)·final.mp4는 그대로
+  for (const s of ['voice', 'render', 'review', 'metadata']) setStage(id, s, 'waiting');
+  setProjectState(id, 'awaiting_approval', '다시 렌더 뒤 승인 대기로 잘못 넘어감');
+  const r = canApprove(id);
+  assert.equal(r.ok, false);
+  assert.ok(r.reasons.includes('영상·검수·제목 단계가 끝나지 않음 (render, review, metadata)'), JSON.stringify(r.reasons));
 });

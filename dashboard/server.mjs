@@ -245,7 +245,13 @@ function changeMode(id, body) {
       await renderProject(id);
       autoChecks(id);
       fs.rmSync(rerenderFile(id), { force: true });
-      setProjectState(id, 'awaiting_approval', `해설 ${lineId} 방식 ${mode}로 다시 렌더함`);
+      // 검수·제목 단계가 끝나 있을 때만 승인 대기로. 아니면(수정 요청 등으로 되돌려진 뒤) 이어가기가 필요
+      const stages = readStatus(id).stages;
+      if (['review', 'metadata'].every((s) => stages[s]?.state === 'done')) {
+        setProjectState(id, 'awaiting_approval', `해설 ${lineId} 방식 ${mode}로 다시 렌더함`);
+      } else {
+        setProjectState(id, 'failed', `해설 ${lineId} 방식 ${mode}로 다시 렌더했지만 검수·제목 단계가 끝나지 않음 — Claude Code에서 직접 /cut resume ${id} 를 실행해 주세요`);
+      }
     } catch (e) {
       try { setProjectState(id, 'failed', `다시 렌더 실패: ${errMsg(e)}`); } catch {}
       try { fs.rmSync(rerenderFile(id), { force: true }); } catch {}

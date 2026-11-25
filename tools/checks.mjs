@@ -79,10 +79,16 @@ export function autoChecks(id) {
   return result;
 }
 
+const APPROVE_STAGES = ['render', 'review', 'metadata'];
+
 export function canApprove(id) {
   const reasons = [];
-  const state = readStatus(id).project_state;
+  const status = readStatus(id);
+  const state = status.project_state;
   if (!['awaiting_approval', 'upload_failed'].includes(state)) reasons.push(`승인할 수 없는 상태: ${state}`);
+  // 예전 08_review.json·final.mp4가 남아 있어도, 이번 작업의 렌더·검수·제목 단계가 끝나야 승인 가능
+  const unfinished = APPROVE_STAGES.filter((s) => status.stages?.[s]?.state !== 'done');
+  if (unfinished.length) reasons.push(`영상·검수·제목 단계가 끝나지 않음 (${unfinished.join(', ')})`);
   const review = rj(id, '08_review.json');
   if (review?.verdict !== 'pass') reasons.push('검수 통과 안 됨');
   const checks = rj(id, '08_checks.json');
