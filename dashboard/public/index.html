@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>쇼츠 컷 대시보드</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">♪</span> 쇼츠 컷 <small>허락받은 영상으로 만드는 해설 쇼츠</small></div>
+  <nav class="tabs" role="tablist">
+    <button data-view="creators" class="tab" role="tab">원작자</button>
+    <button data-view="jobs" class="tab on" role="tab">작업 목록</button>
+    <button data-view="uploaded" class="tab" role="tab">업로드됨</button>
+  </nav>
+</header>
+<div id="toast" class="toast" hidden></div>
+<main id="main" class="main"></main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
