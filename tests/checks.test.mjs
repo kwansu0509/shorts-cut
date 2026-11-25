@@ -1,0 +1,84 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { tempRoot, makeTestVideo } from './helpers.mjs';
+import { saveCreator, addEvidence } from '../tools/creators.mjs';
+import { initStatus, setProjectState } from '../tools/status.mjs';
+import { writeJsonAtomic } from '../tools/lib/paths.mjs';
+import { autoChecks, canApprove, similarity } from '../tools/checks.mjs';
+import { addVideo, markUploaded, readHistory } from '../tools/history.mjs';
+
+const CH = 'UC' + 'a'.repeat(22);
+
+async function setup({ lines = 2, voiceSec = 2, modes = ['A', 'A'] } = {}) {
+  const root = tempRoot();
+  saveCreator({ channel_id: CH, channel_name: '채널', channel_url: 'u', download_edit_permitted: true, scope: 'all' });
+  addEvidence(CH, 'x.png', Buffer.from('x'));
+  const id = 'p1';
+  initStatus(id);
+  setProjectState(id, 'awaiting_approval');
+  const dir = path.join(root, 'projects', id);
+  writeJsonAtomic(path.join(dir, '01_source.json'), { url: 'https://youtu.be/v1', video_id: 'v1', channel_id: CH });
+  const ls = Array.from({ length: lines }, (_, i) => ({ id: `l${i}`, text: `해설 문장 번호 ${i} 입니다` }));
+  writeJsonAtomic(path.join(dir, '05_commentary.json'), { clip: {}, lines: ls });
+  const durations = Object.fromEntries(ls.map((l) => [l.id, voiceSec]));
+  writeJsonAtomic(path.join(dir, '06_voice', 'voice.json'), { durations, plan: { lines: ls.map((l, i) => ({ id: l.id, mode: modes[i] ?? 'A', freeze_sec: 0, status: 'ok' })) } });
+  await makeTestVideo(path.join(dir, '07_render', 'final.mp4'), 10);
+  writeJsonAtomic(path.join(dir, '08_review.json'), { verdict: 'pass', return_to: null, reasons: [] });
+  return { root, id, dir };
+}
+
+test('similarity', () => {
+  assert.equal(similarity('오늘 공항에서', '오늘 공항에서'), 1);
+  assert.ok(similarity('오늘 공항에서 만난 사람', '바나나 우유는 맛있다 정말로') < 0.2);
+});
+
+test('해설 0줄 차단', async () => {
+  const { id, dir } = await setup({ lines: 0 });
+  const r = autoChecks(id);
+  assert.ok(r.blocks.includes('해설 필수'));
+  assert.equal(canApprove(id).ok, false);
+  assert.ok(fs.existsSync(path.join(dir, '08_checks.json')));
+});
+
+test('ratio 낮음은 경고만, 승인 가능', async () => {
+  const { id } = await setup({ voiceSec: 1 }); // 2s / 10s = 0.2
+  const r = autoChecks(id);
+  assert.deepEqual(r.blocks, []);
+  assert.deepEqual(r.warnings, ['해설 비중 낮음 (20%) — 재사용 콘텐츠 위험']);
+  assert.deepEqual(canApprove(id), { ok: true, reasons: [] });
+});
+
+test('증거 파일 삭제 시 차단', async () => {
+  const { id, root } = await setup({ voiceSec: 3 });
+  assert.deepEqual(autoChecks(id).blocks, []);
+  fs.rmSync(path.join(root, 'creators', CH, 'evidence', 'x.png'));
+  const r = autoChecks(id);
+  assert.ok(r.blocks.includes('허락 증거 파일 없음'));
+  assert.ok(canApprove(id).reasons.includes('허락 증거 파일 없음'));
+});
+
+test('canApprove 사유', async () => {
+  const { id, dir } = await setup({ voiceSec: 3 });
+  let r = canApprove(id);
+  assert.deepEqual(r.reasons, ['자동 검수 안 됨']);
+  autoChecks(id);
+  writeJsonAtomic(path.join(dir, '08_review.json'), { verdict: 'fail' });
+  setProjectState(id, 'running');
+  r = canApprove(id);
+  assert.deepEqual(r.reasons, ['승인할 수 없는 상태: running', '검수 통과 안 됨']);
+});
+
+test('과거 해설 유사·정지 화면 경고, 이력', async () => {
+  const { id, dir } = await setup({ lines: 3, voiceSec: 3, modes: ['B', 'B', 'B'] });
+  writeJsonAtomic(path.join(dir, '..', 'old', '05_commentary.json'), { lines: [{ id: 'a', text: '해설 문장 번호 0 입니다' }, { id: 'b', text: '해설 문장 번호 1 입니다' }, { id: 'c', text: '해설 문장 번호 2 입니다' }] });
+  const e = addVideo('old');
+  assert.equal(e.commentary_text, '해설 문장 번호 0 입니다 해설 문장 번호 1 입니다 해설 문장 번호 2 입니다');
+  markUploaded('old', 'https://youtu.be/zzz');
+  assert.equal(readHistory().videos[0].url, 'https://youtu.be/zzz');
+  const r = autoChecks(id);
+  assert.ok(r.warnings.includes('과거 해설과 비슷함'));
+  assert.ok(r.warnings.includes('정지 화면 많음'));
+  assert.ok(r.max_similarity > 0.5);
+});
