@@ -1,0 +1,4 @@
+{ "candidates": [
+  { "index": 1, "start": 0, "end": 40, "title": "인사와 소나타", "why": "도입이 분명함", "hook": "오늘은 소나타를 연주합니다" },
+  { "index": 2, "start": 2, "end": 38, "title": "두번째 후보", "why": "테스트", "hook": "테스트" }
+] }

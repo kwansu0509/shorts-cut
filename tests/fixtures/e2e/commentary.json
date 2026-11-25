@@ -1,0 +1,4 @@
+{ "clip": { "start": 0, "end": 40 }, "lines": [
+  { "id": "c1", "text": "이 곡은 소나타입니다", "onscreen_text": "소나타", "at": 3.3, "gap": { "start": 3.2, "end": 5.0 }, "required": false, "mode": "auto", "rewrite_count": 0 },
+  { "id": "c2", "text": "다음 장면을 보세요", "onscreen_text": "", "at": 10, "gap": { "start": 9.0, "end": 14.0 }, "required": false, "mode": "auto", "rewrite_count": 0 }
+] }

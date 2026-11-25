@@ -1,0 +1,4 @@
+{ "lines": [
+  { "start": 0.5, "end": 3.0, "source_text": "Hello everyone, welcome back.", "ko_text": "여러분 안녕하세요, 다시 오신 걸 환영합니다." },
+  { "start": 5.0, "end": 8.0, "source_text": "Today we play a sonata.", "ko_text": "오늘은 소나타를 연주합니다." }
+] }
