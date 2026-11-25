@@ -129,8 +129,29 @@ function containedFile(base, rel) {
 
 // ── 동작 ────────────────────────────────────────────────
 
+const uploadFile = (id) => path.join(projectDir(id), '09_upload.json');
+
+/** 업로드가 끝난 프로젝트를 uploaded로: 이력 기록 + upload 단계 done */
+function recordUploaded(id) {
+  const up = tryJson(uploadFile(id));
+  let note = up?.note || '업로드 완료';
+  try {
+    if (!readHistory().videos.some((v) => v.project_id === id)) addVideo(id);
+    markUploaded(id, up?.url ?? null);
+  } catch (e) { note = `${note} (업로드 이력 기록 실패: ${errMsg(e)})`; }
+  try { setStage(id, 'upload', 'done', up?.url ?? ''); } catch {}
+  setProjectState(id, 'uploaded', note);
+}
+
+function markUploadFailed(id, msg) {
+  try { setStage(id, 'upload', 'failed', msg); } catch {}
+  setProjectState(id, 'upload_failed', msg);
+}
+
 function approve(id) {
   if (busy(id)) return { code: 409, body: { ok: false, error: '이미 처리 중인 작업이 있습니다' } };
+  // 09_upload.json이 있으면 이미 유튜브에 올라간 것 — 두 번 올리지 않는다
+  if (fs.existsSync(uploadFile(id))) return { code: 409, body: { ok: false, error: '이미 업로드됨 — 09_upload.json이 있습니다. 다시 올리려면 유튜브에서 확인한 뒤 이 파일을 직접 정리해 주세요' } };
   // 승인 직전에 허락·해설·렌더 검수를 새로 돌려 최신 상태로 판단
   try { autoChecks(id); } catch (e) { return { code: 409, body: { ok: false, error: `자동 검수 실패: ${errMsg(e)}` } }; }
   const c = approvable(id);
@@ -146,7 +167,7 @@ function approve(id) {
       : spawnProgram(process.execPath, [path.join(REPO_DIR, 'tools/upload-youtube.mjs'), id], opts);
   } catch (e) {
     uploading.delete(id);
-    setProjectState(id, 'upload_failed', errMsg(e));
+    markUploadFailed(id, errMsg(e));
     return { code: 500, body: { ok: false, error: errMsg(e) } };
   }
   let out = '';
@@ -157,27 +178,20 @@ function approve(id) {
     if (done) return;
     done = true;
     uploading.delete(id);
-    setProjectState(id, 'upload_failed', errMsg(e));
+    markUploadFailed(id, errMsg(e));
   });
   p.on('close', (code) => {
     if (done) return;
     done = true;
     uploading.delete(id);
     try {
-      if (code === 0) {
-        const up = tryJson(path.join(projectDir(id), '09_upload.json'));
-        let note = up?.note || '업로드 완료';
-        try {
-          if (!readHistory().videos.some((v) => v.project_id === id)) addVideo(id);
-          markUploaded(id, up?.url ?? null);
-        } catch (e) { note = `${note} (업로드 이력 기록 실패: ${errMsg(e)})`; }
-        setProjectState(id, 'uploaded', note);
-      } else {
+      if (code === 0) recordUploaded(id);
+      else {
         let msg = out.trim().split('\n').pop() ?? '';
         try { msg = JSON.parse(msg).error ?? msg; } catch {}
-        setProjectState(id, 'upload_failed', msg.slice(-400) || `업로드 실패 (종료 코드 ${code})`);
+        markUploadFailed(id, msg.slice(-400) || `업로드 실패 (종료 코드 ${code})`);
       }
-    } catch (e) { try { setProjectState(id, 'upload_failed', errMsg(e)); } catch {} }
+    } catch (e) { try { markUploadFailed(id, errMsg(e)); } catch {} }
   });
   return { code: 202, body: { ok: true, state: 'uploading' } };
 }
@@ -283,11 +297,15 @@ export function createDashboardServer() {
     watcher.on('error', () => {});
   };
 
-  // 대시보드를 끄고 켜는 사이 '업로드 중'에 멈춘 프로젝트는 실패로 돌려 다시 승인할 수 있게.
+  // 대시보드를 끄고 켜는 사이 '업로드 중'에 멈춘 프로젝트: 업로드 결과 파일이 있으면 uploaded, 없으면 실패로 돌려 다시 승인할 수 있게.
   // 'running'은 그대로 둔다 — 사용자가 Claude Code에서 직접 돌리는 중일 수 있다.
   for (const p of listProjects()) {
     const id = p.project_id;
-    if (p.project_state === 'uploading') setProjectState(id, 'upload_failed', '대시보드 재시작으로 업로드가 중단됨 — 다시 승인하세요');
+    if (p.project_state === 'uploading') {
+      // 09_upload.json이 있으면 업로드 자체는 끝난 것 → uploaded (다시 승인하면 두 번 올라간다)
+      if (fs.existsSync(uploadFile(id))) recordUploaded(id);
+      else markUploadFailed(id, '대시보드 재시작으로 업로드가 중단됨 — 유튜브 스튜디오에 올라갔는지 먼저 확인한 뒤 다시 승인하세요');
+    }
     // 다시 렌더 도중 꺼짐 → final.mp4가 바꾼 해설 방식과 맞지 않을 수 있다
     if (fs.existsSync(rerenderFile(id)) && !rendering.has(id)) {
       setProjectState(id, 'failed', '다시 렌더가 중단됨 — 해설 방식을 다시 골라 주세요');

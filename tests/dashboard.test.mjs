@@ -51,6 +51,9 @@ before(async () => {
   makeProject('ready0', 'awaiting_approval');
   makeProject('stuckup', 'uploading');
   makeProject('userrun', 'running');
+  // 업로드는 끝났는데(09_upload.json 있음) 대시보드가 close 처리 전에 꺼진 경우
+  makeProject('upgone', 'uploading');
+  wj(path.join(pdir('upgone'), '09_upload.json'), { platform: 'youtube', video_id: 'zzz', url: 'https://youtube.com/shorts/zzz', note: '' });
   const { createDashboardServer } = await import('../dashboard/server.mjs');
   server = createDashboardServer();
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -61,6 +64,15 @@ after(() => { server.closeAllConnections(); server.close(); });
 test('서버 시작: uploading → upload_failed, running은 그대로', () => {
   assert.equal(st.readStatus('stuckup').project_state, 'upload_failed');
   assert.equal(st.readStatus('userrun').project_state, 'running');
+});
+
+test('서버 시작: uploading + 09_upload.json → uploaded, 이력 기록, upload 단계 done', () => {
+  const s = st.readStatus('upgone');
+  assert.equal(s.project_state, 'uploaded');
+  assert.equal(s.stages.upload.state, 'done');
+  const h = rj(path.join(root, 'channel', 'history.json'));
+  const v = h.videos.find((x) => x.project_id === 'upgone');
+  assert.equal(v?.url, 'https://youtube.com/shorts/zzz');
 });
 
 test('index 자리표시 페이지', async () => {
@@ -224,6 +236,7 @@ test('approve → 업로드 명령 1번, uploaded, 두 번째 approve 거절', a
   assert.ok(await waitFor(() => st.readStatus('ready1').project_state === 'uploaded'));
   assert.equal(fs.readFileSync(upmark, 'utf8'), 'ready1');
   assert.ok(fs.existsSync(path.join(pdir('ready1'), 'approval.json')));
+  assert.equal(st.readStatus('ready1').stages.upload.state, 'done');
   const d = await (await fetch(`${base}/api/projects/ready1`)).json();
   assert.equal(d.video, '/files/ready1/07_render/final.mp4');
 });
@@ -331,4 +344,27 @@ test('mode B 다시 렌더 성공이어도 검수·제목 단계가 waiting이�
   assert.equal(s.project_state, 'failed');
   assert.match(s.log.at(-1).note, /\/cut resume mrwait/);
   assert.equal(s.stages.render.state, 'done');
+});
+
+test('09_upload.json이 이미 있으면 approve → 409 이미 업로드됨 (두 번 올리지 않음)', async () => {
+  await approvableProject('updone');
+  st.setProjectState('updone', 'upload_failed', '대시보드 재시작');
+  wj(path.join(pdir('updone'), '09_upload.json'), { url: 'https://youtube.com/shorts/yyy' });
+  const before = fs.readFileSync(upmark, 'utf8');
+  const r = await post('/api/projects/updone/approve');
+  assert.equal(r.status, 409);
+  assert.match((await r.json()).error, /이미 업로드됨/);
+  assert.equal(fs.readFileSync(upmark, 'utf8'), before);
+  assert.equal(st.readStatus('updone').project_state, 'upload_failed');
+});
+
+test('업로드 명령 실패 → upload_failed, upload 단계 failed', async () => {
+  await approvableProject('upfail');
+  const prev = process.env.SHORTS_UPLOAD_CMD;
+  process.env.SHORTS_UPLOAD_CMD = 'node -e "process.exit(3)"';
+  try {
+    assert.equal((await post('/api/projects/upfail/approve')).status, 202);
+    assert.ok(await waitFor(() => st.readStatus('upfail').project_state === 'upload_failed'));
+  } finally { process.env.SHORTS_UPLOAD_CMD = prev; }
+  assert.equal(st.readStatus('upfail').stages.upload.state, 'failed');
 });
