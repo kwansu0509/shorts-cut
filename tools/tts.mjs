@@ -85,8 +85,8 @@ export async function synthesizeSpeech(text, outFile, config) {
 }
 
 const SERVER_OFF = 'Qwen3 TTS 서버가 꺼져 있습니다 — 클래식 저장소의 start-qwen3.bat을 실행해 주세요';
-// Node fetch는 연결 거부를 TypeError('fetch failed')의 cause.code로 준다. 포트 1처럼 fetch가 막는 포트는 cause가 'bad port'라 같은 취급.
-const isRefused = (e) => e?.code === 'ECONNREFUSED' || e?.cause?.code === 'ECONNREFUSED' || e?.cause?.errors?.some?.((x) => x?.code === 'ECONNREFUSED') || /bad port/i.test(e?.cause?.message ?? '');
+// Node fetch는 연결 거부를 TypeError('fetch failed')의 cause.code로 준다.
+const isRefused = (e) => e?.code === 'ECONNREFUSED' || e?.cause?.code === 'ECONNREFUSED' || e?.cause?.errors?.some?.((x) => x?.code === 'ECONNREFUSED');
 
 const safeStage = (id, state, note) => { try { setStage(id, 'voice', state, note); } catch {} };
 

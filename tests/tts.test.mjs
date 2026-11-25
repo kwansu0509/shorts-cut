@@ -2,6 +2,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import net from 'node:net';
 import { tempRoot } from './helpers.mjs';
 
 let R, tts, st, P;
@@ -39,7 +40,11 @@ test('mock: 줄마다 wav, durations, plan 저장', async () => {
 });
 
 test('http ECONNREFUSED: 한국어 메시지, 2초 이내, voice failed', async () => {
-  writeCfg({ engine: 'http', timeout_sec: 2, http: { url: 'http://127.0.0.1:1/tts' } });
+  const srv = net.createServer();
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  await new Promise((r) => srv.close(r));
+  writeCfg({ engine: 'http', timeout_sec: 2, http: { url: `http://127.0.0.1:${port}/tts` } });
   const t0 = Date.now();
   await assert.rejects(tts.voiceProject('p1'), { message: 'Qwen3 TTS 서버가 꺼져 있습니다 — 클래식 저장소의 start-qwen3.bat을 실행해 주세요' });
   assert.ok(Date.now() - t0 < 2500);
