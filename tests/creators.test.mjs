@@ -49,7 +49,7 @@ test('저장·조회·목록·증거', () => {
   assert.equal(rel, 'evidence/허락_캡처.png');
   assert.ok(fs.existsSync(path.join(dir, 'creators', CH, rel)));
   assert.deepEqual(getCreator(CH).evidence, [rel]);
-  addEvidence(CH, '허락 캡처.png', Buffer.from('y'));
+  assert.equal(addEvidence(CH, '허락 캡처.png', Buffer.from('x')), rel, '같은 내용이면 그대로');
   assert.equal(getCreator(CH).evidence.length, 1);
   assert.equal(listCreators().length, 1);
 });
@@ -62,6 +62,20 @@ test('증거 파일명이 evidence 밖으로 못 나감', () => {
     assert.ok(abs.startsWith(path.join(dir, 'creators', CH, 'evidence') + path.sep), n);
   }
   assert.ok(!fs.existsSync(path.join(dir, 'creators', CH, 'x.png')));
+});
+test('같은 이름의 다른 파일은 덮어쓰지 않고 -2, -3 을 붙인다', () => {
+  const dir = tempRoot();
+  saveCreator(base({ evidence: [] }));
+  assert.equal(addEvidence(CH, 'a.png', Buffer.from('1')), 'evidence/a.png');
+  assert.equal(addEvidence(CH, 'a.png', Buffer.from('2')), 'evidence/a-2.png');
+  assert.equal(addEvidence(CH, 'a.png', Buffer.from('3')), 'evidence/a-3.png');
+  assert.equal(addEvidence(CH, 'a.png', Buffer.from('2')), 'evidence/a-2.png', '이미 있는 같은 내용은 재사용');
+  assert.equal(addEvidence(CH, 'noext', Buffer.from('1')), 'evidence/noext');
+  assert.equal(addEvidence(CH, 'noext', Buffer.from('2')), 'evidence/noext-2');
+  const ev = path.join(dir, 'creators', CH, 'evidence');
+  assert.equal(fs.readFileSync(path.join(ev, 'a.png'), 'utf8'), '1');
+  assert.equal(fs.readFileSync(path.join(ev, 'a-3.png'), 'utf8'), '3');
+  assert.deepEqual(getCreator(CH).evidence, ['evidence/a.png', 'evidence/a-2.png', 'evidence/a-3.png', 'evidence/noext', 'evidence/noext-2']);
 });
 test('잘못된 채널 ID', () => {
   tempRoot();

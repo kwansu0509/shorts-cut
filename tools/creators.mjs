@@ -45,10 +45,24 @@ export function addEvidence(channelId, fileName, buffer) {
   if (!creator) throw new Error(`등록되지 않은 원작자: ${channelId}`);
   let name = String(fileName ?? '').replace(/[^\w.\-가-힣]/g, '_');
   if (/^\.*$/.test(name)) name = `증거_${Date.now()}`;
+  const evDir = path.join(creatorDir(channelId), 'evidence');
+  fs.mkdirSync(evDir, { recursive: true });
+  // 같은 이름의 다른 파일은 덮어쓰지 않는다: 이름-2, 이름-3 … (같은 내용이면 그 파일을 그대로 쓴다)
+  const ext = path.extname(name);
+  const stem = ext ? name.slice(0, -ext.length) : name;
+  const data = Buffer.from(buffer);
+  for (let n = 1; ; n++) {
+    const cand = n === 1 ? name : `${stem}-${n}${ext}`;
+    const abs = path.join(evDir, cand);
+    if (fs.existsSync(abs)) {
+      if (fs.statSync(abs).isFile() && fs.readFileSync(abs).equals(data)) { name = cand; break; }
+      continue;
+    }
+    fs.writeFileSync(abs, data, { flag: 'wx' });
+    name = cand;
+    break;
+  }
   const rel = `evidence/${name}`;
-  const abs = path.join(creatorDir(channelId), rel);
-  fs.mkdirSync(path.dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, buffer);
   if (!creator.evidence.includes(rel)) {
     creator.evidence.push(rel);
     writeJsonAtomic(creatorFile(channelId), creator);

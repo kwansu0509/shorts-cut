@@ -1,0 +1,243 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { tempRoot, makeTestVideo } from './helpers.mjs';
+
+const FAKE = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
+const CH = 'UC' + 'c'.repeat(22);
+let root, server, base, mark, upmark, st, runner, creators;
+const H = { 'X-Shorts': '1' };
+const JH = { ...H, 'Content-Type': 'application/json' };
+const pdir = (id) => path.join(root, 'projects', id);
+const wj = (f, d) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(d)); };
+const rj = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+const marks = () => (fs.existsSync(mark) ? fs.readFileSync(mark, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+const post = (p, body, headers = JH) => fetch(`${base}${p}`, { method: 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body) });
+const waitFor = async (fn, ms = 10000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 50)); }
+  return false;
+};
+const waitIdle = async () => assert.ok(await waitFor(() => !runner.isRunning()), '이어가기가 끝나야 함');
+
+function makeProject(id, state, { line = {}, duration = 2.5 } = {}) {
+  st.initStatus(id, { url: 'https://youtu.be/abcdefghijk', creatorId: CH });
+  wj(path.join(pdir(id), '01_source.json'), { url: 'https://youtu.be/abcdefghijk', video_id: 'abcdefghijk', channel_id: CH, file: '01_source/none.mp4' });
+  wj(path.join(pdir(id), '04_candidates.json'), { candidates: [1, 2, 3].map((i) => ({ index: i, start: i * 10, end: i * 10 + 40, title: `후보${i}`, why: '', hook: '' })) });
+  wj(path.join(pdir(id), '05_commentary.json'), { clip: { start: 10, end: 50 }, lines: [{ id: 'l1', text: '첫 해설입니다', onscreen_text: '', at: 1, gap: { start: 1, end: 3 }, required: false, mode: 'auto', rewrite_count: 2, ...line }] });
+  wj(path.join(pdir(id), '06_voice', 'voice.json'), { engine: 'mock', durations: { l1: duration }, plan: { lines: [], needs_rewrite: [] } });
+  if (state !== 'running') st.setProjectState(id, state);
+}
+
+before(async () => {
+  root = tempRoot();
+  mark = path.join(root, 'claude-mark.txt');
+  upmark = path.join(root, 'upload-mark.txt');
+  process.env.MARK = mark;
+  process.env.UPMARK = upmark;
+  process.env.CUT_CLAUDE_CMD = `node ${FAKE}`;
+  process.env.SHORTS_UPLOAD_CMD = `node -e "require('fs').appendFileSync(process.env.UPMARK,process.argv[1])"`;
+  st = await import('../tools/status.mjs');
+  creators = await import('../tools/creators.mjs');
+  runner = await import('../dashboard/runner.mjs');
+  makeProject('choice1', 'waiting_choice');
+  makeProject('ready0', 'awaiting_approval');
+  makeProject('stuckup', 'uploading');
+  makeProject('userrun', 'running');
+  const { createDashboardServer } = await import('../dashboard/server.mjs');
+  server = createDashboardServer();
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => { server.closeAllConnections(); server.close(); });
+
+test('서버 시작: uploading → upload_failed, running은 그대로', () => {
+  assert.equal(st.readStatus('stuckup').project_state, 'upload_failed');
+  assert.equal(st.readStatus('userrun').project_state, 'running');
+});
+
+test('index 자리표시 페이지', async () => {
+  const r = await fetch(`${base}/`);
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /대시보드/);
+});
+
+test('잘못된 Host → 403', async () => {
+  const u = new URL(base);
+  const code = await new Promise((res) => {
+    http.get({ host: u.hostname, port: u.port, path: '/api/projects', headers: { Host: 'evil.example' } }, (r) => { r.resume(); res(r.statusCode); });
+  });
+  assert.equal(code, 403);
+});
+
+test('x-shorts 없는 POST → 403, 다른 Origin → 403', async () => {
+  assert.equal((await post('/api/projects/choice1/choose', { index: 1 }, { 'Content-Type': 'application/json' })).status, 403);
+  assert.equal((await post('/api/projects/choice1/choose', { index: 1 }, { ...JH, Origin: 'http://evil.example' })).status, 403);
+  assert.ok(!fs.existsSync(path.join(pdir('choice1'), '04_choice.json')));
+});
+
+test('프로젝트 목록과 상세', async () => {
+  const list = await (await fetch(`${base}/api/projects`)).json();
+  assert.ok(list.some((p) => p.project_id === 'choice1' && p.project_state === 'waiting_choice'));
+  const d = await (await fetch(`${base}/api/projects/choice1`)).json();
+  for (const k of ['status', 'checks', 'can_approve', 'candidates', 'commentary', 'plan', 'video', 'running']) assert.ok(k in d, k);
+  assert.equal(d.candidates.candidates.length, 3);
+  assert.equal(d.running, false);
+  assert.equal(d.can_approve.ok, false);
+  assert.equal((await fetch(`${base}/api/projects/nope`)).status, 404);
+});
+
+test('waiting_choice 아닌 프로젝트에 choose → 409', async () => {
+  const r = await post('/api/projects/ready0/choose', { index: 1 });
+  assert.equal(r.status, 409);
+  assert.ok(!fs.existsSync(path.join(pdir('ready0'), '04_choice.json')));
+});
+
+test('없는 후보 번호 → 400', async () => {
+  assert.equal((await post('/api/projects/choice1/choose', { index: 9 })).status, 400);
+  assert.equal((await post('/api/projects/choice1/choose', { index: 'x' })).status, 400);
+});
+
+test('choose → 04_choice.json, running, 가짜 claude 실행', async () => {
+  const r = await post('/api/projects/choice1/choose', { index: 2 });
+  assert.equal(r.status, 202);
+  const c = rj(path.join(pdir('choice1'), '04_choice.json'));
+  assert.equal(c.index, 2);
+  assert.ok(c.chosen_at);
+  assert.equal(st.readStatus('choice1').project_state, 'running');
+  assert.equal((await post('/api/projects/choice1/choose', { index: 1 })).status, 409, '두 번째 선택은 거절');
+  await waitIdle();
+  const m = marks().at(-1);
+  assert.ok(m.args[1].includes('프로젝트 choice1를 이어서 진행해. 이유: 구간 선택'));
+  assert.equal(st.readStatus('choice1').project_state, 'running', '성공 종료는 상태를 건드리지 않음');
+});
+
+test('revise: 상태·note 검사, revision.json 누적, commentary rejected, 이어가기', async () => {
+  makeProject('rev1', 'awaiting_approval');
+  assert.equal((await post('/api/projects/rev1/revise', { note: '  ' })).status, 400);
+  assert.equal((await post('/api/projects/choice1/revise', { note: '다시' })).status, 409);
+  const r = await post('/api/projects/rev1/revise', { note: '첫 문장을 더 짧게' });
+  assert.equal(r.status, 202);
+  await waitIdle();
+  const rev = rj(path.join(pdir('rev1'), 'revision.json'));
+  assert.equal(rev.length, 1);
+  assert.equal(rev[0].note, '첫 문장을 더 짧게');
+  assert.ok(rev[0].at);
+  const s = st.readStatus('rev1');
+  assert.equal(s.stages.commentary.state, 'rejected');
+  assert.equal(s.stages.commentary.note, '첫 문장을 더 짧게');
+  assert.ok(marks().at(-1).args[1].includes('프로젝트 rev1를'));
+  st.setProjectState('rev1', 'failed', '테스트');
+  assert.equal((await post('/api/projects/rev1/revise', { note: '두 번째' })).status, 202);
+  await waitIdle();
+  assert.equal(rj(path.join(pdir('rev1'), 'revision.json')).length, 2);
+});
+
+test('mode: 검증 → 400 / 상태 → 409', async () => {
+  makeProject('mode1', 'awaiting_approval');
+  assert.equal((await post('/api/projects/mode1/mode', { lineId: 'zz', mode: 'B' })).status, 400);
+  assert.equal((await post('/api/projects/mode1/mode', { lineId: 'l1', mode: 'C' })).status, 400);
+  assert.equal((await post('/api/projects/choice1/mode', { lineId: 'l1', mode: 'B' })).status, 409);
+});
+
+test('mode A로 바꿔 다시 쓰기가 필요 → 이어가기', async () => {
+  makeProject('mode2', 'awaiting_approval');
+  const r = await post('/api/projects/mode2/mode', { lineId: 'l1', mode: 'A' });
+  assert.equal(r.status, 202);
+  assert.equal(rj(path.join(pdir('mode2'), '05_commentary.json')).lines[0].mode, 'A');
+  assert.deepEqual(rj(path.join(pdir('mode2'), '06_voice', 'voice.json')).plan.needs_rewrite, ['l1']);
+  await waitIdle();
+  assert.ok(marks().at(-1).args[1].includes('프로젝트 mode2를 이어서 진행해. 이유: 해설 다시 쓰기'));
+});
+
+test('mode B → 대시보드에서 바로 렌더, 실패하면 failed + 이유', async () => {
+  makeProject('mode3', 'awaiting_approval');
+  const before = marks().length;
+  const r = await post('/api/projects/mode3/mode', { lineId: 'l1', mode: 'B' });
+  assert.equal(r.status, 202);
+  assert.equal(rj(path.join(pdir('mode3'), '06_voice', 'voice.json')).plan.lines[0].mode, 'B');
+  assert.ok(await waitFor(() => st.readStatus('mode3').project_state === 'failed'));
+  assert.match(st.readStatus('mode3').log.at(-1).note, /원본 영상이 없습니다/);
+  assert.equal(marks().length, before, 'claude는 부르지 않음');
+});
+
+test('허락 증거 없는 프로젝트 approve → 409, 이유에 허락 증거 파일 없음', async () => {
+  creators.saveCreator({ channel_id: CH, channel_name: '원작', download_edit_permitted: true, evidence: [] });
+  makeProject('ready1', 'awaiting_approval');
+  wj(path.join(pdir('ready1'), '08_review.json'), { verdict: 'pass' });
+  const r = await post('/api/projects/ready1/approve');
+  assert.equal(r.status, 409);
+  assert.ok((await r.json()).error.includes('허락 증거 파일 없음'));
+  assert.ok(!fs.existsSync(upmark));
+});
+
+test('증거 업로드: 경로 탈출 이름도 evidence 안에 저장, 덮어쓰지 않음', async () => {
+  const up = (name, body) => fetch(`${base}/api/creators/${CH}/evidence?name=${encodeURIComponent(name)}`, { method: 'POST', headers: H, body });
+  const r = await up('../../x.png', Buffer.from('img1'));
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  const evDir = path.join(root, 'creators', CH, 'evidence');
+  const abs = path.resolve(root, 'creators', CH, j.path);
+  assert.ok(abs.startsWith(evDir + path.sep));
+  assert.equal(fs.readFileSync(abs, 'utf8'), 'img1');
+  assert.ok(!fs.existsSync(path.join(root, 'x.png')));
+  const r2 = await (await up('../../x.png', Buffer.from('img2'))).json();
+  assert.notEqual(r2.path, j.path);
+  assert.equal(fs.readFileSync(abs, 'utf8'), 'img1');
+  assert.equal((await up('a.png', Buffer.from('z'))).status, 200);
+  assert.equal((await fetch(`${base}/api/creators/UCnobody/evidence?name=a.png`, { method: 'POST', headers: H, body: 'x' })).status, 404);
+  const list = await (await fetch(`${base}/api/creators`)).json();
+  assert.equal(list.find((c) => c.channel_id === CH).evidence.length, 3);
+});
+
+test('증거 20MB 넘으면 413', async () => {
+  const r = await fetch(`${base}/api/creators/${CH}/evidence?name=big.png`, { method: 'POST', headers: H, body: Buffer.alloc(20 * 1024 * 1024 + 1) });
+  assert.equal(r.status, 413);
+  assert.match((await r.json()).error, /20MB/);
+  assert.ok(!fs.existsSync(path.join(root, 'creators', CH, 'evidence', 'big.png')));
+});
+
+test('원작자 등록 POST /api/creators', async () => {
+  const r = await post('/api/creators', { channel_id: 'UC' + 'd'.repeat(22), channel_name: '새 원작자', download_edit_permitted: true });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).creator.channel_name, '새 원작자');
+  assert.equal((await post('/api/creators', { channel_id: '../evil' })).status, 400);
+});
+
+test('approve → 업로드 명령 1번, uploaded, 두 번째 approve 거절', async () => {
+  await makeTestVideo(path.join(pdir('ready1'), '07_render', 'final.mp4'), 2);
+  const r = await post('/api/projects/ready1/approve');
+  assert.equal(r.status, 202, JSON.stringify(await r.clone().json()));
+  assert.equal((await post('/api/projects/ready1/approve')).status, 409);
+  assert.ok(await waitFor(() => st.readStatus('ready1').project_state === 'uploaded'));
+  assert.equal(fs.readFileSync(upmark, 'utf8'), 'ready1');
+  assert.ok(fs.existsSync(path.join(pdir('ready1'), 'approval.json')));
+  const d = await (await fetch(`${base}/api/projects/ready1`)).json();
+  assert.equal(d.video, '/files/ready1/07_render/final.mp4');
+});
+
+test('파일 제공: Range, 경로 탈출 403', async () => {
+  const ok = await fetch(`${base}/files/ready1/07_render/final.mp4`, { headers: { Range: 'bytes=0-9' } });
+  assert.equal(ok.status, 206);
+  assert.equal((await ok.arrayBuffer()).byteLength, 10);
+  assert.equal((await fetch(`${base}/files/ready1/..%2F..%2Fclaude-mark.txt`)).status, 403);
+  assert.equal((await fetch(`${base}/files/..%2F..%2Fx/a.txt`)).status, 403);
+  assert.equal((await fetch(`${base}/files/ready1/nope.txt`)).status, 404);
+});
+
+test('SSE /events 는 프로젝트 변경을 알린다', async () => {
+  const ac = new AbortController();
+  const r = await fetch(`${base}/events`, { signal: ac.signal });
+  assert.equal(r.headers.get('content-type'), 'text/event-stream');
+  const reader = r.body.getReader();
+  await reader.read(); // ': connected'
+  setTimeout(() => st.setProjectState('ready0', 'failed', 'x'), 100);
+  let got = '';
+  const t0 = Date.now();
+  while (!got.includes('ready0') && Date.now() - t0 < 5000) got += new TextDecoder().decode((await reader.read()).value);
+  ac.abort();
+  assert.match(got, /"project_id":"ready0"/);
+});
