@@ -8,3 +8,14 @@ export function tempRoot() {
   process.env.SHORTS_ROOT = dir;
   return dir;
 }
+
+/** ffmpeg로 테스트 원본 영상(640x360 화면 + 사인파 소리)을 만든다 */
+export async function makeTestVideo(file, sec) {
+  const { execFileSync } = await import('node:child_process');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  execFileSync('ffmpeg', ['-v', 'error', '-y',
+    '-f', 'lavfi', '-i', `testsrc=size=640x360:rate=30:duration=${sec}`,
+    '-f', 'lavfi', '-i', `sine=frequency=440:sample_rate=44100:duration=${sec}`,
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', file]);
+  return file;
+}
