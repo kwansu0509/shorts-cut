@@ -1,0 +1,8 @@
+node_modules/
+projects/
+creators/
+config/youtube-*.json
+channel/history.json
+out/
+*.tmp
+.superpowers/

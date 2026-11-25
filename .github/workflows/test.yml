@@ -1,0 +1,45 @@
+name: test
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch: {}
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - name: Install ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci
+      - name: Test
+        shell: bash
+        run: |
+          set +e
+          npm test > test-output.txt 2>&1
+          code=$?
+          grep -E "^# (tests|pass|fail)" test-output.txt
+          # 실패한 테스트를 검사 결과 주석으로 남긴다(로그를 못 보는 환경에서도 확인 가능)
+          grep -n -A25 "^not ok\|^    not ok\|^  not ok" test-output.txt | head -c 60000 > failures.txt
+          if [ -s failures.txt ]; then
+            i=0
+            while IFS= read -r -d '' chunk || [ -n "$chunk" ]; do :; done < /dev/null
+            split -b 3500 failures.txt part_
+            for f in part_*; do
+              body=$(sed -e 's/%/%25/g' "$f" | awk 'BEGIN{ORS="%0A"}{print}')
+              echo "::error title=${{ matrix.os }} failure ${f}::${body}"
+            done
+          fi
+          summary=$(grep -E "^# (tests|pass|fail)" test-output.txt | tr '\n' ' ')
+          echo "::notice title=${{ matrix.os }} summary::${summary}"
+          exit $code
