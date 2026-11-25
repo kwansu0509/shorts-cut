@@ -17,10 +17,32 @@ jobs:
           node-version: 22
       - name: Install ffmpeg (Windows)
         if: runner.os == 'Windows'
-        run: choco install ffmpeg -y --no-progress
+        shell: pwsh
+        run: |
+          # choco 미러가 자주 실패해서 BtbN FFmpeg-Builds(GitHub releases)에서 직접 받는다 (5번까지 재시도)
+          $url = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip'
+          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
+          $dest = Join-Path $env:RUNNER_TEMP 'ffmpeg'
+          for ($i = 1; $i -le 5; $i++) {
+            try {
+              Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+              Expand-Archive -Path $zip -DestinationPath $dest -Force
+              break
+            } catch {
+              if ($i -eq 5) { throw }
+              Write-Host "ffmpeg 다운로드 실패 ($i/5): $($_.Exception.Message) — 다시 시도"
+              Start-Sleep -Seconds (10 * $i)
+            }
+          }
+          $bin = (Get-ChildItem -Path $dest -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName
+          if (-not $bin) { throw 'ffmpeg.exe를 찾지 못했습니다' }
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
       - name: Install ffmpeg (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Verify ffmpeg
+        shell: bash
+        run: ffmpeg -version && ffprobe -version
       - run: npm ci
       - name: Test
         shell: bash
@@ -32,8 +54,6 @@ jobs:
           # 실패한 테스트를 검사 결과 주석으로 남긴다(로그를 못 보는 환경에서도 확인 가능)
           grep -n -A25 "^not ok\|^    not ok\|^  not ok" test-output.txt | head -c 60000 > failures.txt
           if [ -s failures.txt ]; then
-            i=0
-            while IFS= read -r -d '' chunk || [ -n "$chunk" ]; do :; done < /dev/null
             split -b 3500 failures.txt part_
             for f in part_*; do
               body=$(sed -e 's/%/%25/g' "$f" | awk 'BEGIN{ORS="%0A"}{print}')
