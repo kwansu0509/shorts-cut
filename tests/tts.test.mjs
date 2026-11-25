@@ -36,6 +36,7 @@ test('mock: 줄마다 wav, durations, plan 저장', async () => {
   assert.equal(v.engine, 'mock');
   assert.deepEqual(Object.keys(v.durations).sort(), ['l1', 'l2']);
   assert.equal(v.plan.lines.length, 2);
+  assert.equal(v.projected_sec, 30, '구간 30초 + 정지 0초');
   assert.equal(st.readStatus('p1').stages.voice.state, 'done');
 });
 
@@ -81,4 +82,24 @@ test('duration 누락 시 replan은 오류', async () => {
 
 test('config/tts.json이 없으면 어떤 예시를 복사할지 한국어로 안내', async () => {
   await assert.rejects(tts.voiceProject('p1'), /config\/tts\.json이 없습니다 — .*tts\.qwen3\.example\.json.*tts\.example\.json/);
+});
+
+test('정지 화면까지 더한 예상 길이가 59초를 넘으면 voice failed + 한국어 안내', async () => {
+  writeCfg({ engine: 'mock' });
+  const c = JSON.parse(JSON.stringify(commentary));
+  c.clip = { start: 0, end: 58 };
+  c.lines[1].mode = 'B'; // 긴 문장(약 6초)을 1초 틈에 정지 화면으로
+  fs.writeFileSync(path.join(P, '05_commentary.json'), JSON.stringify(c));
+  await assert.rejects(tts.voiceProject('p1'), /^Error: 예상 길이 \d+(\.\d)?초: 30~59초여야 합니다 — 해설을 줄이거나 다른 구간을 고르세요$/);
+  const s = st.readStatus('p1').stages.voice;
+  assert.equal(s.state, 'failed');
+  assert.match(s.note, /^예상 길이/);
+  const v = JSON.parse(fs.readFileSync(path.join(P, '06_voice', 'voice.json'), 'utf8'));
+  assert.ok(v.projected_sec > 59);
+  // 길이만 다시 계산하는 replan도 같은 검사
+  assert.throws(() => tts.replanProject('p1'), /예상 길이/);
+});
+
+test('projectedSec: 구간 길이 + 정지 시간 합', () => {
+  assert.equal(tts.projectedSec({ start: 10, end: 50 }, { lines: [{ freeze_sec: 1.2 }, { freeze_sec: 0 }, { freeze_sec: 0.3 }] }), 41.5);
 });

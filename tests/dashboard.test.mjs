@@ -378,3 +378,41 @@ test('업로드 명령 실패 → upload_failed, upload 단계 failed', async ()
   } finally { process.env.SHORTS_UPLOAD_CMD = prev; }
   assert.equal(st.readStatus('upfail').stages.upload.state, 'failed');
 });
+
+test('failed 프로젝트에서 다른 구간 고르기 → 뒤 단계 waiting, 예전 산출물 삭제, 이어가기', async () => {
+  makeProject('rechoose', 'awaiting_approval');
+  const dir = pdir('rechoose');
+  for (const s of ['source', 'transcript', 'translation', 'candidates', 'commentary', 'voice', 'render', 'review', 'metadata']) st.setStage('rechoose', s, 'done');
+  wj(path.join(dir, '04_choice.json'), { index: 1 });
+  wj(path.join(dir, '07_render', 'x.json'), {});
+  wj(path.join(dir, '08_review.json'), { verdict: 'pass' });
+  wj(path.join(dir, '08_checks.json'), { blocks: [] });
+  wj(path.join(dir, '09_metadata.json'), { title: 't' });
+  st.setProjectState('rechoose', 'failed', '예상 길이 65초');
+  const r = await post('/api/projects/rechoose/choose', { index: 3 });
+  assert.equal(r.status, 202, JSON.stringify(await r.clone().json()));
+  for (const f of ['05_commentary.json', '06_voice', '07_render', '08_review.json', '08_checks.json', '09_metadata.json']) assert.ok(!fs.existsSync(path.join(dir, f)), f);
+  assert.equal(rj(path.join(dir, '04_choice.json')).index, 3);
+  assert.ok(fs.existsSync(path.join(dir, '04_candidates.json')));
+  const s = st.readStatus('rechoose');
+  for (const k of ['commentary', 'voice', 'render', 'review', 'metadata', 'upload']) assert.equal(s.stages[k].state, 'waiting', k);
+  assert.equal(s.stages.candidates.state, 'done');
+  await waitIdle();
+  assert.ok(marks().at(-1).args[1].includes('프로젝트 rechoose를 이어서 진행해. 이유: 구간 선택'));
+});
+
+test('후보가 없는 failed 프로젝트는 구간을 고를 수 없다 → 409', async () => {
+  makeProject('nocands', 'failed');
+  fs.rmSync(path.join(pdir('nocands'), '04_candidates.json'));
+  assert.equal((await post('/api/projects/nocands/choose', { index: 1 })).status, 409);
+  assert.ok(!fs.existsSync(path.join(pdir('nocands'), '04_choice.json')));
+});
+
+test('B로 바꾸면 예상 길이가 59초를 넘는 경우 → 409, 아무것도 바꾸지 않음', async () => {
+  makeProject('modelong', 'awaiting_approval', { line: { mode: 'A' }, duration: 25 });
+  const r = await post('/api/projects/modelong/mode', { lineId: 'l1', mode: 'B' });
+  assert.equal(r.status, 409);
+  assert.match((await r.json()).error, /예상 길이 \d+(\.\d)?초: 30~59초/);
+  assert.equal(rj(path.join(pdir('modelong'), '05_commentary.json')).lines[0].mode, 'A');
+  assert.equal(st.readStatus('modelong').project_state, 'awaiting_approval');
+});

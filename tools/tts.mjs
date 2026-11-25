@@ -93,6 +93,19 @@ export const readTtsConfig = () => ({ lang: 'ko', ...readConfig('tts.json', TTS_
 
 const safeStage = (id, state, note) => { try { setStage(id, 'voice', state, note); } catch {} };
 
+const MIN_SEC = 30;
+const MAX_SEC = 59;
+/** 완성 영상 예상 길이 = 구간 길이 + 정지 화면(B) 시간 합 */
+export function projectedSec(clip, plan) {
+  const freeze = (plan?.lines ?? []).reduce((a, l) => a + (l.freeze_sec ?? 0), 0);
+  return Math.round(((clip?.end ?? 0) - (clip?.start ?? 0) + freeze) * 1000) / 1000;
+}
+/** 30~59초 밖이면 한국어 안내 문장, 안이면 null */
+export function lengthProblem(sec) {
+  if (sec >= MIN_SEC && sec <= MAX_SEC) return null;
+  return `예상 길이 ${Math.round(sec * 10) / 10}초: ${MIN_SEC}~${MAX_SEC}초여야 합니다 — 해설을 줄이거나 다른 구간을 고르세요`;
+}
+
 /** 05_commentary.json 각 줄을 합성해 06_voice/<id>.wav, voice.json 저장 */
 export async function voiceProject(id) {
   const dir = projectDir(id);
@@ -107,9 +120,13 @@ export async function voiceProject(id) {
       durations[line.id] = +r.duration_sec.toFixed(3);
     }
     const plan = planFit(commentary, durations);
-    writeJsonAtomic(path.join(dir, '06_voice', 'voice.json'), { engine: config.engine, durations, plan });
+    const projected = projectedSec(commentary.clip, plan);
+    // 대시보드에서 A/B를 바꿔 다시 계산할 수 있게 길이가 맞지 않아도 voice.json은 남긴다
+    writeJsonAtomic(path.join(dir, '06_voice', 'voice.json'), { engine: config.engine, durations, plan, projected_sec: projected });
+    const problem = lengthProblem(projected);
+    if (problem) throw new Error(problem);
     safeStage(id, 'done');
-    return { durations, plan };
+    return { durations, plan, projected_sec: projected };
   } catch (e) {
     const msg = config.engine === 'http' && isRefused(e) ? SERVER_OFF : String(e?.message ?? e);
     safeStage(id, 'failed', msg);
@@ -127,7 +144,10 @@ export function replanProject(id) {
     if (!(voice.durations?.[l.id] >= 0)) throw new Error(`음성 길이가 없는 해설 줄: ${l.id}`);
   }
   const plan = planFit(commentary, voice.durations);
-  writeJsonAtomic(vf, { ...voice, plan });
+  const projected = projectedSec(commentary.clip, plan);
+  writeJsonAtomic(vf, { ...voice, plan, projected_sec: projected });
+  const problem = lengthProblem(projected);
+  if (problem) { safeStage(id, 'failed', problem); throw new Error(problem); }
   return plan;
 }
 

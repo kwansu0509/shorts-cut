@@ -142,10 +142,12 @@ async function fillCard(card, id) {
 
   if (state === 'failed' || state === 'upload_failed') {
     parts.push(h('div', { class: 'note' }, lastNote(st) || '알 수 없는 이유로 멈췄습니다.'));
-    if (state === 'failed') parts.push(h('p', { class: 'hint' }, `Claude Code에서 직접 실행해 보세요: /cut resume ${st.project_id} — 또는 아래에 수정 요청을 적어 다시 시도할 수 있습니다.`));
+    if (state === 'failed') parts.push(h('p', { class: 'hint' }, `Claude Code에서 직접 실행해 보세요: /cut resume ${st.project_id} — 또는 아래에 수정 요청을 적거나, 후보가 있으면 다른 구간을 골라 다시 시도할 수 있습니다.`));
   }
 
   if (state === 'waiting_choice') parts.push(candidatesView(id, d, busy));
+  // 실패한 작업도 후보가 있으면 다른 구간으로 처음(해설)부터 다시 만들 수 있다
+  if (state === 'failed' && d.candidates?.candidates?.length) parts.push(candidatesView(id, d, busy, '다른 구간 고르기 (해설부터 새로 만듭니다)'));
 
   if (d.video) {
     parts.push(h('h3', {}, '완성 영상'));
@@ -160,9 +162,9 @@ async function fillCard(card, id) {
   card.replaceChildren(...parts.filter(Boolean));
 }
 
-function candidatesView(id, d, busy) {
+function candidatesView(id, d, busy, title = '쇼츠로 만들 구간을 고르세요') {
   const list = d.candidates?.candidates ?? [];
-  const wrap = h('div', {}, h('h3', {}, '쇼츠로 만들 구간을 고르세요'));
+  const wrap = h('div', {}, h('h3', {}, title));
   if (!list.length) return h('div', {}, wrap, h('p', { class: 'empty' }, '후보가 아직 없습니다.'));
   const grid = h('div', { class: 'cands' });
   for (const c of list) {

@@ -135,6 +135,7 @@ claude -p ".claude/skills/cut/SKILL.md를 읽고 프로젝트 <id>를 이어서 
 
 1. `node tools/tts.mjs <id>` → 줄마다 음성을 만들고 실제 길이로 틈 맞추기 계획(`06_voice/voice.json`의 `plan`)을 쓴다.
    - "Qwen3 TTS 서버가 꺼져 있습니다" 오류면 다시 시도하지 말고 `failed --note "Qwen3 TTS 서버가 꺼져 있습니다 — 클래식 저장소의 start-qwen3.bat을 실행한 뒤 대시보드에서 다시 이어가 주세요"`로 끝낸다. (`/cut resume <id>`를 직접 실행해도 된다.)
+   - "예상 길이 <n>초: 30~59초여야 합니다" 오류(구간 길이 + 정지 화면(B) 시간이 59초를 넘음)면 다시 시도하지 말고 `failed --note "예상 길이 <n>초 — 대시보드에서 정지 화면(B) 해설을 A로 바꾸거나, [다른 구간 고르기]로 다른 구간을 골라 주세요"`로 끝낸다.
 2. `plan.needs_rewrite`가 비어 있으면 C4, 아니면 C3.
 
 ### C3. 다시 쓰기 (틈보다 긴 해설)
@@ -151,7 +152,7 @@ claude -p ".claude/skills/cut/SKILL.md를 읽고 프로젝트 <id>를 이어서 
 1. `node tools/render.mjs <id>` → `07_render/final.mp4`, `preview.jpg`.
 2. 실패하면 `error`를 읽는다.
    - "다시 쓰기가 필요한 해설이 남아 있음" → C3.
-   - 길이 문제(`30~59초여야 합니다`) → `failed --note "완성 길이 <n>초 — 30~59초여야 합니다. 정지 화면(B) 해설을 줄이거나 다른 구간을 골라 주세요"` → 끝.
+   - 길이 문제(`30~59초여야 합니다`) → `failed --note "완성 길이 <n>초 — 30~59초여야 합니다. 대시보드에서 정지 화면(B) 해설을 A로 바꾸거나 [다른 구간 고르기]로 다른 구간을 골라 주세요"` → 끝.
    - 그 밖의 오류 → 한 번 더 시도, 또 실패하면 `failed --note "렌더 실패: <오류 요약>"` → 끝.
 3. `render`가 `done`인지 확인 → C5.
 

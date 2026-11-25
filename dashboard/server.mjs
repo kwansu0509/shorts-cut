@@ -11,7 +11,7 @@ import { readStatus, setStage, setProjectState } from '../tools/status.mjs';
 import { saveCreator, addEvidence, getCreator, listCreators } from '../tools/creators.mjs';
 import { autoChecks, canApprove } from '../tools/checks.mjs';
 import { readHistory, addVideo, markUploaded } from '../tools/history.mjs';
-import { replanProject } from '../tools/tts.mjs';
+import { replanProject, projectedSec, lengthProblem } from '../tools/tts.mjs';
 import { renderProject } from '../tools/render.mjs';
 import { planFit } from '../tools/fit.mjs';
 import { startResume, isRunning, recoverInterrupted } from './runner.mjs';
@@ -213,15 +213,28 @@ function resume(id, reason, note) {
   return r.started ? { code: 202, body: { ok: true, state: 'running' } } : { code: 500, body: { ok: false, error: r.error } };
 }
 
+// 다른 구간을 고르면 지우는 예전 구간의 산출물 (04_candidates.json까지는 그대로)
+const CLIP_OUTPUTS = ['05_commentary.json', '06_voice', '07_render', '08_checks.json', '08_review.json', '09_metadata.json'];
+const CLIP_STAGES = ['commentary', 'voice', 'render', 'review', 'metadata', 'upload'];
+
 function choose(id, body) {
+  const dir = projectDir(id);
   const state = readStatus(id).project_state;
-  if (state !== 'waiting_choice') return { code: 409, body: { ok: false, error: `구간을 고를 수 있는 상태가 아님: ${state}` } };
-  const cands = tryJson(path.join(projectDir(id), '04_candidates.json'))?.candidates ?? [];
+  const candFile = path.join(dir, '04_candidates.json');
+  // failed여도 후보가 있으면 다른 구간을 다시 고를 수 있다 (예: 예상 길이가 59초를 넘음)
+  const rechoose = state === 'failed' && fs.existsSync(candFile);
+  if (state !== 'waiting_choice' && !rechoose) return { code: 409, body: { ok: false, error: `구간을 고를 수 있는 상태가 아님: ${state}` } };
+  const cands = tryJson(candFile)?.candidates ?? [];
   const index = body.index;
   if (!Number.isInteger(index) || !cands.some((c) => c.index === index)) return { code: 400, body: { ok: false, error: '없는 후보 번호입니다' } };
   if (busy(id) || isRunning()) return { code: 409, body: { ok: false, error: '다른 작업이 실행 중' } };
-  writeJsonAtomic(path.join(projectDir(id), '04_choice.json'), { index, chosen_at: new Date().toISOString() });
-  return resume(id, '구간 선택', `구간 ${index}번 선택`);
+  if (rechoose) {
+    try { for (const f of CLIP_OUTPUTS) fs.rmSync(path.join(dir, f), { recursive: true, force: true, maxRetries: 5 }); }
+    catch (e) { return { code: 409, body: { ok: false, error: `예전 구간 파일을 지울 수 없습니다 — 영상 재생을 멈추고 다시 시도해 주세요 (${errMsg(e)})` } }; }
+    for (const s of CLIP_STAGES) setStage(id, s, 'waiting', `구간 ${index}번으로 다시 고름`);
+  }
+  writeJsonAtomic(path.join(dir, '04_choice.json'), { index, chosen_at: new Date().toISOString() });
+  return resume(id, '구간 선택', rechoose ? `다른 구간 ${index}번 선택` : `구간 ${index}번 선택`);
 }
 
 function revise(id, body) {
@@ -255,6 +268,9 @@ function changeMode(id, body) {
   // 쓰기 전에 미리 계산: 다시 쓰기가 필요한데 다른 이어가기가 돌고 있으면 아무것도 바꾸지 않는다
   const preview = planFit(commentary, voice.durations);
   if (preview.needs_rewrite.length && isRunning()) return { code: 409, body: { ok: false, error: '다른 작업이 실행 중' } };
+  // 정지 화면까지 더한 길이가 30~59초를 벗어나면 바꾸지 않는다
+  const tooLong = lengthProblem(projectedSec(commentary.clip, preview));
+  if (tooLong) return { code: 409, body: { ok: false, error: tooLong } };
   writeJsonAtomic(cf, commentary);
   let plan;
   try { plan = replanProject(id); } catch (e) { return { code: 409, body: { ok: false, error: errMsg(e) } }; }
