@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node tools/*)",
+      "Bash(python tools/transcribe.py*)",
+      "Edit(projects/**)",
+      "Write(projects/**)"
+    ],
+    "deny": [
+      "Bash(node tools/upload-youtube.mjs*)",
+      "Bash(node tools/auth-youtube.mjs*)"
+    ]
+  }
+}
