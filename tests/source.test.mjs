@@ -46,3 +46,11 @@ test('등록 + 허락 OK면 다운로드', async () => {
   assert.ok(fs.statSync(path.join(root, 'projects/p2/source/original.mp4')).size > 0);
   assert.equal(readStatus('p2').stages.source.state, 'done');
 });
+test('옵션처럼 보이는 링크는 yt-dlp 호출 없이 거부', async () => {
+  const root = tempRoot();
+  const marker = path.join(root, 'called');
+  const spy = `node -e require('fs').writeFileSync(${JSON.stringify(marker)},'x')`;
+  await assert.rejects(prepareSource('p3', '--exec "x"', { ytdlp: spy }), /유튜브 영상 링크가 아닙니다/);
+  await assert.rejects(fetchInfo('--exec x', { ytdlp: spy }), /유튜브 영상 링크가 아닙니다/);
+  assert.ok(!fs.existsSync(marker));
+});

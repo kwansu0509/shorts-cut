@@ -40,7 +40,8 @@ function run(ytdlp, args) {
 }
 
 export async function fetchInfo(url, { ytdlp = 'yt-dlp' } = {}) {
-  const out = await run(ytdlp, ['-J', '--no-playlist', url]);
+  parseVideoId(url);
+  const out = await run(ytdlp, ['-J', '--no-playlist', '--', url]);
   const j = JSON.parse(out);
   return {
     video_id: j.id,
@@ -52,6 +53,7 @@ export async function fetchInfo(url, { ytdlp = 'yt-dlp' } = {}) {
 }
 
 export async function prepareSource(id, url, { ytdlp = 'yt-dlp' } = {}) {
+  parseVideoId(url); // 옵션 주입 방지: 유튜브 링크가 아니면 yt-dlp를 부르지 않는다
   const dir = projectDir(id);
   if (!fs.existsSync(path.join(dir, 'status.json'))) initStatus(id, { url });
   setStage(id, 'source', 'working');
@@ -61,7 +63,7 @@ export async function prepareSource(id, url, { ytdlp = 'yt-dlp' } = {}) {
     try { creator = getCreator(info.channel_id); } catch { creator = null; }
     const permission = checkPermission(creator, { channel_id: info.channel_id, video_id: info.video_id });
     if (!permission.ok) throw new Error(`허락 확인 실패: ${permission.reasons.join(', ')}`);
-    await run(ytdlp, ['-f', 'bv*[height<=1080]+ba/b', '--merge-output-format', 'mp4', '-o', path.join(dir, 'source', 'original.mp4'), '--no-playlist', url]);
+    await run(ytdlp, ['-f', 'bv*[height<=1080]+ba/b', '--merge-output-format', 'mp4', '-o', path.join(dir, 'source', 'original.mp4'), '--no-playlist', '--', url]);
     if (!fs.existsSync(path.join(dir, 'source', 'original.mp4'))) throw new Error('다운로드한 영상 파일이 없습니다');
     const source = { url, ...info, creator_id: info.channel_id, permission, file: 'source/original.mp4' };
     writeJsonAtomic(path.join(dir, '01_source.json'), source);
