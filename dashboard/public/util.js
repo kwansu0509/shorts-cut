@@ -40,5 +40,3 @@ export const fmtSec = (n) => { const t = Math.max(0, Math.round(Number(n) || 0))
 
 /** 허락일·영상 ID 목록 같은 입력 정리 */
 export const splitIds = (s) => String(s ?? '').split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
-
-export const encPath = (p) => String(p).split('/').map(encodeURIComponent).join('/');

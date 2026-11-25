@@ -1,5 +1,5 @@
 // 쇼츠 컷 대시보드 화면: 원작자 / 작업 목록 / 업로드됨
-import { h, link, safeUrl, stateLabel, fmtSec, splitIds, encPath } from './util.js';
+import { h, link, safeUrl, stateLabel, fmtSec, splitIds } from './util.js';
 
 const main = document.getElementById('main');
 const toastEl = document.getElementById('toast');
@@ -110,7 +110,7 @@ function creatorCard(c) {
 async function renderJobs() {
   const projects = (await api('/api/projects')).filter((p) => p.project_state !== 'uploaded');
   const box = h('div', {}, h('h2', {}, `작업 ${projects.length}개`));
-  if (!projects.length) box.append(h('p', { class: 'empty' }, 'Claude Code에서 /shorts 로 제작을 시작하면 여기에 나타납니다.'));
+  if (!projects.length) box.append(h('p', { class: 'empty' }, 'Claude Code에서 /cut <유튜브 링크> 로 제작을 시작하면 여기에 나타납니다.'));
   for (const p of projects) {
     const card = h('div', { class: 'card', 'data-id': p.project_id });
     box.append(card);
@@ -142,7 +142,7 @@ async function fillCard(card, id) {
 
   if (state === 'failed' || state === 'upload_failed') {
     parts.push(h('div', { class: 'note' }, lastNote(st) || '알 수 없는 이유로 멈췄습니다.'));
-    if (state === 'failed') parts.push(h('p', { class: 'hint' }, `Claude Code에서 직접 실행해 보세요: /shorts ${st.url || '<영상 주소>'} — 또는 아래에 수정 요청을 적어 다시 시도할 수 있습니다.`));
+    if (state === 'failed') parts.push(h('p', { class: 'hint' }, `Claude Code에서 직접 실행해 보세요: /cut resume ${st.project_id} — 또는 아래에 수정 요청을 적어 다시 시도할 수 있습니다.`));
   }
 
   if (state === 'waiting_choice') parts.push(candidatesView(id, d, busy));
