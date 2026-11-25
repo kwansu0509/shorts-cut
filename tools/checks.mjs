@@ -51,6 +51,12 @@ export function autoChecks(id) {
   const lines = commentary?.lines ?? [];
   if (lines.length === 0) blocks.push('해설 필수');
 
+  // 테스트용 가짜 자막·무음 음성으로 만든 영상은 올리지 않는다 (테스트는 SHORTS_ALLOW_MOCK=1)
+  const transcript = rj(id, '02_transcript.json');
+  if ((transcript?.engine === 'mock' || voice?.engine === 'mock') && process.env.SHORTS_ALLOW_MOCK !== '1') {
+    blocks.push('테스트(mock) 음성/자막으로 만든 영상');
+  }
+
   const finalFile = path.join(projectDir(id), '07_render', 'final.mp4');
   let finalSec = 0;
   if (!fs.existsSync(finalFile)) blocks.push('렌더 없음');

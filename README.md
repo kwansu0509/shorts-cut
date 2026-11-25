@@ -27,12 +27,17 @@
    ```
    pip install faster-whisper
    ```
-   `command` 방식은 `python tools/transcribe.py ...`를 실행하므로 **`python` 명령이 PATH에 잡혀 있어야** 합니다(터미널에서 `python --version` 확인). 그리고 `config/whisper.json`을 메모장으로 열어 `"engine": "mock"`(테스트용 가짜 자막)을 `"engine": "command"`로 바꿔야 진짜 받아쓰기를 합니다.
-6. **Qwen3 TTS (해설 음성)**: 클래식 저장소의 `start-qwen3.bat` 서버를 같이 씁니다. 그 서버를 먼저 켜 두세요. 그리고
+   `command` 방식은 `python tools/transcribe.py ...`를 실행하므로 **`python` 명령이 PATH에 잡혀 있어야** 합니다(터미널에서 `python --version` 확인).
+   받아쓰기 설정 파일을 예시에서 복사해 만듭니다(진짜 받아쓰기, `medium` 모델):
+   ```
+   copy config\whisper.example.json config\whisper.json
+   ```
+6. **Qwen3 TTS (해설 음성)**: 클래식 저장소의 `start-qwen3.bat` 서버를 같이 씁니다. 그 서버를 먼저 켜 두세요. 그리고 음성 설정 파일을 예시에서 복사해 만듭니다:
    ```
    copy config\tts.qwen3.example.json config\tts.json
    ```
-   `config/tts.json`의 `engine`이 `mock`이면 소리 없는 테스트 음성이 만들어집니다.
+   - `config/whisper.json`, `config/tts.json`은 PC마다 다른 설정이라 git에 올라가지 않습니다. 없으면 도구가 "config/… 이 없습니다 — … 을 복사해 주세요"라고 알려 줍니다.
+   - `config/tts.example.json`은 소리 없는 **테스트용(mock)** 음성입니다. 이것으로 만든 영상(또는 mock 자막으로 만든 영상)은 자동 검수가 **승인을 막습니다** — 시험용으로만 쓰세요.
 7. **Claude Code** 설치 후 이 폴더(`C:\shorts-cut`)에서 실행합니다.
 
 ## 유튜브 연결
@@ -116,6 +121,8 @@
 |---|---|
 | "허락 확인 실패 …" | 대시보드 [원작자]에서 등록(허락 날짜, 다운로드·편집 체크, 증거 파일) 후 다시 `/cut` |
 | 승인 때 "허락 증거 파일 없음" | [원작자]에서 증거 파일을 다시 올립니다 |
+| "config/tts.json이 없습니다" / "config/whisper.json이 없습니다" | 위 "PC 설치" 5·6번대로 예시 파일을 복사합니다 |
+| 승인 때 "테스트(mock) 음성/자막으로 만든 영상" | `config/tts.json`·`config/whisper.json`을 진짜 엔진 예시(`tts.qwen3.example.json`, `whisper.example.json`)로 다시 복사한 뒤 새로 `/cut <링크>`로 만듭니다 |
 | "yt-dlp를 실행할 수 없습니다" | yt-dlp 설치 확인 (`yt-dlp --version`) |
 | "Qwen3 TTS 서버가 꺼져 있습니다" | 클래식 저장소의 `start-qwen3.bat` 실행 후 대시보드에서 다시 이어가기 또는 `/cut resume <ID>` |
 | "유튜브 인증이 없습니다" | 위 "유튜브 연결"을 따라 `npm run auth:youtube` |

@@ -95,3 +95,23 @@ test('수정 요청으로 단계가 되돌려졌으면 예전 08_review.json pas
   assert.equal(r.ok, false);
   assert.ok(r.reasons.includes('영상·검수·제목 단계가 끝나지 않음 (render, review, metadata)'), JSON.stringify(r.reasons));
 });
+
+test('mock 자막·음성으로 만든 영상은 차단 (SHORTS_ALLOW_MOCK=1이면 테스트용으로 허용)', async () => {
+  const { id, dir } = await setup({ voiceSec: 3 });
+  const prev = process.env.SHORTS_ALLOW_MOCK;
+  delete process.env.SHORTS_ALLOW_MOCK;
+  try {
+    assert.deepEqual(autoChecks(id).blocks, [], 'engine 기록이 없으면 차단하지 않음');
+    writeJsonAtomic(path.join(dir, '02_transcript.json'), { engine: 'mock', language: 'en', segments: [], speech: [] });
+    assert.deepEqual(autoChecks(id).blocks, ['테스트(mock) 음성/자막으로 만든 영상']);
+    writeJsonAtomic(path.join(dir, '02_transcript.json'), { engine: 'command', language: 'en', segments: [], speech: [] });
+    const vf = path.join(dir, '06_voice', 'voice.json');
+    writeJsonAtomic(vf, { ...JSON.parse(fs.readFileSync(vf, 'utf8')), engine: 'mock' });
+    assert.deepEqual(autoChecks(id).blocks, ['테스트(mock) 음성/자막으로 만든 영상']);
+    assert.ok(canApprove(id).reasons.includes('테스트(mock) 음성/자막으로 만든 영상'));
+    process.env.SHORTS_ALLOW_MOCK = '1';
+    assert.deepEqual(autoChecks(id).blocks, []);
+  } finally {
+    if (prev === undefined) delete process.env.SHORTS_ALLOW_MOCK; else process.env.SHORTS_ALLOW_MOCK = prev;
+  }
+});

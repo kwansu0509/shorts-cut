@@ -26,7 +26,7 @@ description: 쇼츠 컷 팀장. "/cut <유튜브 링크>"로 허락받은 해외
 - 직원이 끝나면 보고만 믿지 말고 `node tools/status.mjs get <id>`로 그 단계가 `done`인지, 산출물 파일이 있는지 **직접 확인**한다. 파일 확인은 Read/Glob 도구로 한다(`ls`, `test` 같은 셸 명령은 쓰지 않는다 — 대시보드 실행에서는 막혀 있다).
 - 직원 산출물을 팀장이 대신 고쳐 쓰지 않는다. 고칠 것이 있으면 해당 직원을 다시 부른다(같은 일로 최대 1번 더).
 - 오래 걸리는 도구(`transcribe.mjs`, `tts.mjs`, `render.mjs`)는 Bash 도구의 timeout을 최대(600000)로 준다. 시간 초과로 끝나면 같은 명령을 **한 번만** 다시 실행한다. 그래도 안 되면 `failed`와 "<단계> 시간 초과 — Claude Code에서 직접 /cut resume <id> 를 실행해 주세요" 안내를 남기고 끝낸다. 백그라운드 실행·잠깐 기다리기(sleep)·반복 확인은 하지 않는다.
-- `config/whisper.json`이나 `config/tts.json`의 `engine`이 `mock`이면 "테스트 모드로 진행"이라고 알린다.
+- `config/whisper.json`이나 `config/tts.json`의 `engine`이 `mock`이면 "테스트 모드로 진행 — 이 영상은 자동 검수가 승인을 막습니다"라고 알린다(mock 자막·음성으로 만든 영상은 업로드할 수 없다). 설정 파일이 없다는 오류(`config/… 이 없습니다`)면 그 안내 그대로 `failed --note`에 적고 끝낸다.
 
 ## 재사용 콘텐츠 원칙 (스펙 7절 — 모든 직원에게 지킨다)
 

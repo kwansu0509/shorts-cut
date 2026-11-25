@@ -1,5 +1,5 @@
 {
-  "engine": "mock",
+  "engine": "command",
   "model": "medium",
   "command": "python tools/transcribe.py --model {model} --in {infile} --out {outfile}"
 }

@@ -33,6 +33,16 @@ export function writeJsonAtomic(file, data) {
   }
 }
 
+/**
+ * config/<name> 읽기. 없으면 어떤 예시 파일을 복사하면 되는지 한국어로 알려 준다.
+ * config/tts.json·whisper.json은 PC마다 다르므로 git에 올리지 않고 *.example.json을 복사해 만든다.
+ */
+export function readConfig(name, howTo) {
+  const f = path.join(root(), 'config', name);
+  if (!fs.existsSync(f)) throw new Error(`config/${name}이 없습니다 — ${howTo} (README "PC 설치" 참고)`);
+  return readJson(f);
+}
+
 /** 간단한 인자 파서: 위치 인자 + --key value */
 export function parseArgs(argv) {
   const pos = [];

@@ -78,3 +78,7 @@ test('duration 누락 시 replan은 오류', async () => {
   fs.writeFileSync(vf, JSON.stringify(v));
   assert.throws(() => tts.replanProject('p1'), /l2/);
 });
+
+test('config/tts.json이 없으면 어떤 예시를 복사할지 한국어로 안내', async () => {
+  await assert.rejects(tts.voiceProject('p1'), /config\/tts\.json이 없습니다 — .*tts\.qwen3\.example\.json.*tts\.example\.json/);
+});

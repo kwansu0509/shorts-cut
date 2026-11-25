@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { killTree, spawnShell, shellQuote } from './lib/proc.mjs';
-import { root, projectDir, readJson, writeJsonAtomic, cliMain } from './lib/paths.mjs';
+import { root, projectDir, readJson, readConfig, writeJsonAtomic, cliMain } from './lib/paths.mjs';
 import { probeDuration } from './audio-cut.mjs';
 import { planFit } from './fit.mjs';
 import { setStage } from './status.mjs';
@@ -88,13 +88,16 @@ const SERVER_OFF = 'Qwen3 TTS 서버가 꺼져 있습니다 — 클래식 저장
 // Node fetch는 연결 거부를 TypeError('fetch failed')의 cause.code로 준다.
 const isRefused = (e) => e?.code === 'ECONNREFUSED' || e?.cause?.code === 'ECONNREFUSED' || e?.cause?.errors?.some?.((x) => x?.code === 'ECONNREFUSED');
 
+const TTS_HOWTO = 'Qwen3 음성을 쓰려면 config/tts.qwen3.example.json을, 테스트용 무음이면 config/tts.example.json을 config/tts.json으로 복사해 주세요';
+export const readTtsConfig = () => ({ lang: 'ko', ...readConfig('tts.json', TTS_HOWTO) });
+
 const safeStage = (id, state, note) => { try { setStage(id, 'voice', state, note); } catch {} };
 
 /** 05_commentary.json 각 줄을 합성해 06_voice/<id>.wav, voice.json 저장 */
 export async function voiceProject(id) {
   const dir = projectDir(id);
-  const config = readJson(path.join(root(), 'config/tts.json'));
-  config.lang ??= 'ko';
+  let config;
+  try { config = readTtsConfig(); } catch (e) { safeStage(id, 'failed', e.message); throw e; }
   const commentary = readJson(path.join(dir, '05_commentary.json'));
   safeStage(id, 'working');
   try {
@@ -131,8 +134,7 @@ export function replanProject(id) {
 cliMain(import.meta.url, async ({ pos, opts }) => {
   if (opts.test) {
     // 연결 시험: node tools/tts.mjs --test "읽을 문장" → out/tts-test.wav
-    const config = readJson(path.join(root(), 'config/tts.json'));
-    config.lang ??= 'ko';
+    const config = readTtsConfig();
     const r = await synthesizeSpeech(String(opts.test), path.join(root(), 'out', 'tts-test.wav'), config);
     return { engine: config.engine, file: r.file, duration_sec: +r.duration_sec.toFixed(2) };
   }

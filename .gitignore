@@ -6,3 +6,5 @@ channel/history.json
 out/
 *.tmp
 .superpowers/
+config/tts.json
+config/whisper.json

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { root, REPO_DIR, projectDir, readJson, writeJsonAtomic, cliMain } from './lib/paths.mjs';
+import { REPO_DIR, projectDir, readJson, readConfig, writeJsonAtomic, cliMain } from './lib/paths.mjs';
 import { spawnShell, killTree, shellQuote } from './lib/proc.mjs';
 import { setStage } from './status.mjs';
 
@@ -44,7 +44,7 @@ export async function transcribeProject(id) {
   const dir = projectDir(id);
   setStage(id, 'transcript', 'working');
   try {
-    const cfg = readJson(path.join(root(), 'config', 'whisper.json'));
+    const cfg = readConfig('whisper.json', 'config/whisper.example.json을 config/whisper.json으로 복사해 주세요');
     const source = readJson(path.join(dir, '01_source.json'));
     const video = path.join(dir, source.file);
     if (!fs.existsSync(video)) throw new Error('원본 영상 파일이 없습니다');
@@ -71,7 +71,8 @@ export async function transcribeProject(id) {
       throw new Error(`Whisper 실행 실패: 알 수 없는 엔진 ${cfg.engine}`);
     }
 
-    const transcript = { language: raw.language, segments: raw.segments ?? [], speech: mergeSpeech(raw.segments) };
+    // engine을 남겨 두면 자동 검수가 테스트(mock) 자막으로 만든 영상을 막을 수 있다
+    const transcript = { engine: cfg.engine, language: raw.language, segments: raw.segments ?? [], speech: mergeSpeech(raw.segments) };
     writeJsonAtomic(path.join(dir, '02_transcript.json'), transcript);
     setStage(id, 'transcript', 'done');
     return transcript;
