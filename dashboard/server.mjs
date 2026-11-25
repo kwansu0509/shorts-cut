@@ -44,13 +44,22 @@ function approvable(id) {
 }
 const busy = (id) => uploading.has(id) || rendering.has(id) || isRunning(id);
 
+// 같은 깨진 파일로 경고를 계속 찍지 않게
+const warnedBroken = new Set();
+
 function listProjects() {
   if (!fs.existsSync(projectsDir())) return [];
-  return fs.readdirSync(projectsDir()).filter(hasProject).map((id) => {
-    const s = readStatus(id);
-    return { project_id: id, url: s.url, creator_id: s.creator_id, project_state: s.project_state, created_at: s.created_at,
+  return fs.readdirSync(projectsDir()).filter(hasProject).flatMap((id) => {
+    let s;
+    try { s = readStatus(id); if (!s?.stages) throw new Error('stages 없음'); } catch (e) {
+      // status.json이 깨진 프로젝트 하나 때문에 대시보드 전체가 멈추지 않게 건너뛴다
+      if (!warnedBroken.has(id)) { warnedBroken.add(id); console.warn(`[경고] 프로젝트 ${id}의 status.json을 읽을 수 없어 건너뜁니다: ${errMsg(e)}`); }
+      return [];
+    }
+    warnedBroken.delete(id);
+    return [{ project_id: id, url: s.url, creator_id: s.creator_id, project_state: s.project_state, created_at: s.created_at,
       stages: Object.fromEntries(Object.entries(s.stages).map(([k, v]) => [k, v.state])),
-      running: isRunning(id) || rendering.has(id), video: fileUrl(id, '07_render/final.mp4'), poster: fileUrl(id, '07_render/preview.jpg') };
+      running: isRunning(id) || rendering.has(id), video: fileUrl(id, '07_render/final.mp4'), poster: fileUrl(id, '07_render/preview.jpg') }];
   }).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
 }
 

@@ -82,3 +82,8 @@ test('validate.mjs CLI: 같은 폴더의 02_transcript.json으로 해설 자리�
   fs.writeFileSync(path.join(dir, '05_commentary.json'), JSON.stringify(cm({})));
   assert.match(run(), /"ok":true/);
 });
+
+test('review return_to는 translation·commentary·render·null만', () => {
+  for (const r of ['translation', 'commentary', 'render', null]) assert.equal(validateArtifact('review', { verdict: 'reject', return_to: r, reasons: ['x'] }).ok, true, String(r));
+  for (const r of ['voice', 'metadata', 'source', '']) assert.equal(validateArtifact('review', { verdict: 'reject', return_to: r, reasons: ['x'] }).ok, false, r);
+});

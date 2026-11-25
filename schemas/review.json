@@ -1,1 +1,1 @@
-{"type":"object","required":["verdict","return_to","reasons"],"properties":{"verdict":{"enum":["pass","reject"]},"return_to":{"type":["string","null"]},"reasons":{"type":"array","items":{"type":"string"}}}}
+{"type":"object","required":["verdict","return_to","reasons"],"properties":{"verdict":{"enum":["pass","reject"]},"return_to":{"enum":["translation","commentary","render",null]},"reasons":{"type":"array","items":{"type":"string"}}}}

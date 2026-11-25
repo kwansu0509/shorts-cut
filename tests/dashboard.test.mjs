@@ -416,3 +416,21 @@ test('B로 바꾸면 예상 길이가 59초를 넘는 경우 → 409, 아무것�
   assert.equal(rj(path.join(pdir('modelong'), '05_commentary.json')).lines[0].mode, 'A');
   assert.equal(st.readStatus('modelong').project_state, 'awaiting_approval');
 });
+
+test('status.json이 깨진 프로젝트는 건너뛰고 서버는 계속 동작', async () => {
+  makeProject('broken1', 'awaiting_approval');
+  fs.writeFileSync(path.join(pdir('broken1'), 'status.json'), '{ 깨진');
+  const { createDashboardServer } = await import('../dashboard/server.mjs');
+  const warn = console.warn;
+  const warned = [];
+  console.warn = (...a) => warned.push(a.join(' '));
+  let s2;
+  try { s2 = createDashboardServer(); } finally { console.warn = warn; }
+  s2.close();
+  assert.ok(warned.some((w) => w.includes('broken1') && w.includes('status.json')), JSON.stringify(warned));
+  const r = await fetch(`${base}/api/projects`);
+  assert.equal(r.status, 200);
+  const list = await r.json();
+  assert.ok(!list.some((p) => p.project_id === 'broken1'));
+  assert.ok(list.some((p) => p.project_id === 'ready0'));
+});

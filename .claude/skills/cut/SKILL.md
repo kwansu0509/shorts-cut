@@ -73,7 +73,8 @@ description: 쇼츠 컷 팀장. "/cut <유튜브 링크>"로 허락받은 해외
 3. `"ok":false`(유튜브 영상 링크가 아님)면 그렇게 말하고 끝낸다(아직 프로젝트를 만들지 않았으므로 상태 변경 없음).
 4. `node tools/status.mjs init <id> --url "<링크>"`
 5. `node tools/source.mjs <id> "<링크>"`
-   - 실패하면: 오류(`error`)를 쉬운 말로 전하고 → `node tools/status.mjs project <id> failed --note "<이유> — 대시보드 [원작자]에서 원작자와 허락 기록을 등록한 뒤 다시 /cut 해 주세요"` → 끝.
+   - 실패하면: 오류(`error`)를 쉬운 말로 전하고 → `node tools/status.mjs project <id> failed --note "<이유> — 대시보드 [원작자]에서 원작자와 허락 기록을 등록한 뒤, 이 실패 카드의 [수정 요청]에 등록했다고 적어 보내거나 Claude Code에서 /cut resume <id> 를 실행해 주세요"` → 끝.
+     (`source` 단계가 끝나지 않았으므로 [수정 요청]이나 `/cut resume <id>`로 이어가면 B1 표에 따라 `source`부터 다시 한다. 새로 `/cut <링크>`를 하면 프로젝트가 하나 더 생긴다.)
      허락 문제(`허락 확인 실패: …`)라면 "대시보드 [원작자]에서 등록(채널, 허락 받은 날, 범위, 다운로드·편집 허락 체크, 증거 파일)해 주세요"라고 안내한다.
      yt-dlp를 실행할 수 없다는 오류면 yt-dlp 설치가 필요하다고 안내한다.
 6. `node tools/transcribe.mjs <id>` (CPU라 오래 걸린다 — 사용자에게 "받아쓰기 중, 영상 길이에 따라 몇 분~수십 분"이라고 한 줄 알린다.) 실패하면 한 번 더 시도, 또 실패하면 `failed`로 끝낸다.
