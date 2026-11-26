@@ -48,7 +48,9 @@
       "Write(package.json)",
       "Edit(package.json)",
       "Write(package-lock.json)",
-      "Edit(package-lock.json)"
+      "Edit(package-lock.json)",
+      "Write(node_modules/**)",
+      "Edit(node_modules/**)"
     ]
   }
 }

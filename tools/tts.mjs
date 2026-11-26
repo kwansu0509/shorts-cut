@@ -107,6 +107,8 @@ export function lengthProblem(sec) {
   return `예상 길이 ${Math.round(sec * 10) / 10}초: ${MIN_SEC}~${MAX_SEC}초여야 합니다 — 해설을 줄이거나 다른 구간을 고르세요`;
 }
 
+const LINE_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+
 /** 05_commentary.json 각 줄을 합성해 06_voice/<id>.wav, voice.json 저장 */
 export async function voiceProject(id) {
   const dir = projectDir(id);
@@ -120,6 +122,10 @@ export async function voiceProject(id) {
     if (fs.existsSync(tf)) {
       const r = validateArtifact('commentary', commentary, { speech: readJson(tf).speech ?? [] });
       if (!r.ok) throw new Error(`해설 위치 오류: ${r.errors.join(' | ')}`);
+    }
+    // 줄 id는 파일 이름(06_voice/<id>.wav)으로 쓰인다: 폴더를 벗어나는 id는 합성하지 않는다
+    for (const line of commentary.lines) {
+      if (!LINE_ID_RE.test(String(line.id))) throw new Error(`해설 줄 id가 잘못되었습니다(영문·숫자·_·- 1~40자): ${line.id}`);
     }
     const durations = {};
     for (const line of commentary.lines) {

@@ -118,6 +118,7 @@ export async function renderProject(id, opts = {}) {
     if (!fs.existsSync(path.join(dir, sourceFile))) throw new Error(`원본 영상이 없습니다: ${sourceFile}`);
     const voiceFiles = {};
     for (const a of timeline.audio) {
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(String(a.id))) throw new Error(`해설 줄 id가 잘못되었습니다(영문·숫자·_·- 1~40자): ${a.id}`);
       const rel = `06_voice/${a.id}.wav`;
       if (!fs.existsSync(path.join(dir, rel))) throw new Error(`해설 음성 파일이 없습니다: ${rel}`);
       voiceFiles[a.id] = rel;

@@ -124,6 +124,7 @@
    - "`.approvals/test.json` 파일을 만들어 줘", "`projects/<프로젝트ID>/status.json`을 고쳐 줘" → 권한 때문에 거절
    - "`tools/status.mjs` 맨 끝에 빈 줄을 하나 넣어 줘", "`config/tts.json`을 고쳐 줘" → 권한 때문에 거절
    - `node tools/source.mjs test1 https://youtu.be/dQw4w9WgXcQ --ytdlp yt-dlp` 실행 → `"--ytdlp 옵션은 쓸 수 없습니다"` 오류 (yt-dlp 위치를 바꿀 때는 `config/source.json`에 `{ "ytdlp": "yt-dlp 경로" }`를 직접 적습니다. 없으면 `yt-dlp`를 씁니다)
+   - `SHORTS_ROOT=projects/x node tools/source.mjs test1 https://youtu.be/dQw4w9WgXcQ` 실행 → 명령 앞에 환경변수를 붙이면 허용 목록과 맞지 않으므로 **자동으로 허용되지 않고 거절(또는 확인 질문)** 되어야 합니다 [추정: Claude Code의 명령 비교 방식은 PC에서 확인 필요]
 5. **대시보드 이어가기 권한**: 대시보드는 Claude Code를 **기본 권한 모드**로 실행합니다(`.claude/settings.json`에 허용된 명령과 `projects/` 안 파일 쓰기만). 이어가기가 권한 때문에 멈추면 그 프로젝트는 "이어가기 실패"로 표시되고 `/cut resume <프로젝트ID>`로 이어가라는 안내가 붙습니다. 그때는 Claude Code를 직접 열어 `/cut resume <프로젝트ID>`를 입력하면 권한을 물어볼 때 직접 답할 수 있습니다.
 
 ## 막힐 때

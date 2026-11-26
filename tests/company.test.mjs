@@ -134,7 +134,7 @@ test('settings: 허용·차단 목록이 정확히 승인된 것', () => {
     'Write(projects/*/status.json)', 'Edit(projects/*/status.json)',
     'Write(projects/*/09_upload.json)', 'Edit(projects/*/09_upload.json)',
     // 프로그램·설정·권한 파일은 고치지 못한다 (고친 뒤 허용된 명령으로 실행하는 우회 방지)
-    ...['tools/**', 'dashboard/**', 'config/**', '.claude/**', 'schemas/**', 'package.json', 'package-lock.json'].flatMap((p) => [`Write(${p})`, `Edit(${p})`]),
+    ...['tools/**', 'dashboard/**', 'config/**', '.claude/**', 'schemas/**', 'node_modules/**', 'package.json', 'package-lock.json'].flatMap((p) => [`Write(${p})`, `Edit(${p})`]),
   ].sort());
 });
 

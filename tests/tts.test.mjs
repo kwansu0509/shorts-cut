@@ -116,3 +116,13 @@ test('02_transcript.json이 있으면 음성 만들기 전에 해설 자리를 �
   await tts.voiceProject('p1');
   assert.equal(st.readStatus('p1').stages.voice.state, 'done');
 });
+
+test('해설 줄 id가 경로를 벗어나면 합성하지 않음 (06_voice 밖에 파일 없음)', async () => {
+  writeCfg({ engine: 'mock' });
+  const bad = { ...commentary, lines: [{ ...commentary.lines[0], id: '../../x' }] };
+  fs.writeFileSync(path.join(P, '05_commentary.json'), JSON.stringify(bad));
+  await assert.rejects(tts.voiceProject('p1'), /해설 줄 id/);
+  assert.ok(!fs.existsSync(path.join(R, 'projects', 'x.wav')));
+  assert.ok(!fs.existsSync(path.join(P, '06_voice')) || fs.readdirSync(path.join(P, '06_voice')).length === 0);
+  assert.equal(st.readStatus('p1').stages.voice.state, 'failed');
+});

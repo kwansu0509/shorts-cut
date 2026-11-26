@@ -87,3 +87,8 @@ test('review return_to는 translation·commentary·render·null만', () => {
   for (const r of ['translation', 'commentary', 'render', null]) assert.equal(validateArtifact('review', { verdict: 'reject', return_to: r, reasons: ['x'] }).ok, true, String(r));
   for (const r of ['voice', 'metadata', 'source', '']) assert.equal(validateArtifact('review', { verdict: 'reject', return_to: r, reasons: ['x'] }).ok, false, r);
 });
+test('해설 줄 id는 영문·숫자·_·- 1~40자만 (경로로 쓰이므로)', () => {
+  const c = (id) => validateArtifact('commentary', { clip: { start: 0, end: 40 }, lines: [{ ...line, id }] });
+  for (const bad of ['../../x', 'a/b', 'a\\b', '', 'x'.repeat(41), '한글']) assert.equal(c(bad).ok, false, bad);
+  for (const good of ['l1', 'line_2-b', 'x'.repeat(40)]) assert.equal(c(good).ok, true, good);
+});
