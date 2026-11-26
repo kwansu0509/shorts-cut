@@ -1,0 +1,1350 @@
+From 13c9e9ee0edd851c5f60661c0fe6407f1d0a91f1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 26 Nov 2026 09:03:06 +0000
+Subject: [PATCH] =?UTF-8?q?feat:=20=EB=A7=81=ED=81=AC=20=ED=95=98=EB=82=98?=
+ =?UTF-8?q?=EB=A1=9C=20=EC=8A=B9=EC=9D=B8=20=EB=8C=80=EA=B8=B0=EA=B9=8C?=
+ =?UTF-8?q?=EC=A7=80=20=E2=80=94=20=EC=9B=90=EC=9E=91=EC=9E=90=20=ED=97=88?=
+ =?UTF-8?q?=EB=9D=BD=20=ED=99=95=EC=9D=B8=20=EC=A0=9C=EA=B1=B0,=201?=
+ =?UTF-8?q?=EB=B2=88=20=ED=9B=84=EB=B3=B4=20=EC=9E=90=EB=8F=99=20=EC=84=A0?=
+ =?UTF-8?q?=ED=83=9D,=20=ED=95=B4=EC=84=A4=20=EB=B9=84=EC=A4=91=C2=B7?=
+ =?UTF-8?q?=EB=B0=98=EB=B3=B5=20=EC=8A=B9=EC=9D=B8=20=EC=B0=A8=EB=8B=A8?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- tools/creators.mjs와 대시보드 [원작자] 탭·/api/creators 제거
+- source.mjs: 허락 확인 없이 받기, 01_source.json에 channel_url
+- checks.mjs: 해설 비중 30% 미만·과거 해설 유사도 0.5 초과를 차단으로
+- 설명란: 원본 링크·원본 채널·#Shorts (원작자 출처 문구 없음)
+- /cut 지침: 후보 뒤 1번 자동 선택해 승인 대기까지, reviewer는 비중·반복 차단을 해설로 되돌림
+- README·CLAUDE.md·설계 문서 갱신
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01XDUBwqYYn5fTH75dFfSfb1
+---
+ .claude/agents/02-clip-picker.md              |  4 +-
+ .claude/agents/03-commentator.md              |  4 +-
+ .claude/agents/04-reviewer.md                 |  6 +-
+ .claude/agents/05-packager.md                 |  4 +-
+ .claude/skills/cut/SKILL.md                   | 45 ++++++------
+ CLAUDE.md                                     |  7 +-
+ README.md                                     | 46 +++++-------
+ dashboard/public/app.js                       | 70 ++----------------
+ dashboard/public/index.html                   |  3 +-
+ dashboard/public/util.js                      |  2 -
+ dashboard/server.mjs                          | 16 +----
+ .../specs/2026-11-25-shorts-cut-design.md     | 10 +++
+ tests/checks.test.mjs                         | 41 +++++++----
+ tests/company.test.mjs                        | 24 +++++--
+ tests/creators.test.mjs                       | 72 -------------------
+ tests/dashboard.test.mjs                      | 41 ++++-------
+ tests/e2e.test.mjs                            | 14 ++--
+ tests/fixtures/e2e/commentary.json            |  5 +-
+ tests/fixtures/e2e/creator.json               |  2 -
+ tests/metadata.test.mjs                       | 27 ++++---
+ tests/source.test.mjs                         | 23 ++----
+ tests/upload.test.mjs                         | 15 ++--
+ tools/checks.mjs                              | 14 ++--
+ tools/creators.mjs                            | 64 -----------------
+ tools/metadata.mjs                            | 18 +++--
+ tools/source.mjs                              | 12 ++--
+ tools/upload-youtube.mjs                      | 11 ++-
+ 27 files changed, 200 insertions(+), 400 deletions(-)
+ delete mode 100644 tests/creators.test.mjs
+ delete mode 100644 tests/fixtures/e2e/creator.json
+ delete mode 100644 tools/creators.mjs
+
+diff --git a/.claude/agents/02-clip-picker.md b/.claude/agents/02-clip-picker.md
+index 006b729..a644446 100644
+--- a/.claude/agents/02-clip-picker.md
++++ b/.claude/agents/02-clip-picker.md
+@@ -4,7 +4,7 @@ description: 쇼츠 컷 2번 직원. /yt-shorts 방식으로 원본에서 쇼츠
+ tools: Read, Write, Bash, Skill
+ ---
+ 
+-너는 쇼츠 컷의 **구간 고르기 담당**이다. 팀장이 프로젝트 ID를 준다. 네가 고른 후보 중 하나를 사람이 대시보드에서 고른다.
++너는 쇼츠 컷의 **구간 고르기 담당**이다. 팀장이 프로젝트 ID를 준다. **1번 후보가 자동으로 선택되어** 바로 해설·영상 만들기로 이어진다(사람은 나중에 대시보드에서 다른 후보로 바꿀 수 있다). 그러니 **가장 좋은 후보를 1번**에 둔다.
+ 
+ ## 시작
+ 1. `node tools/status.mjs set <id> candidates working`
+@@ -18,7 +18,7 @@ tools: Read, Write, Bash, Skill
+ - 자극적·화제성 있는 장면을 고르되, 사람을 조롱하거나 사실과 다르게 보이게 만드는 편집(앞뒤 잘라 뜻을 바꾸기)은 하지 않는다.
+ - **해설 넣을 자리**: 해설은 말 없는 틈에만 들어간다. 후보마다 틈을 확인한다:
+   `node tools/gaps.mjs projects/<id>/02_transcript.json --start <시작초> --end <끝초>`
+-  틈 합계가 너무 적은 구간(예: 구간 길이의 20% 미만, 1초 넘는 틈이 하나도 없음)은 피한다. 해설 비중 30% 기준(임의값)을 채우기 어렵다.
++  틈 합계가 구간 길이의 **30% 미만**이거나 1초 넘는 틈이 하나도 없는 구간은 피한다. 해설 비중이 30%(임의 기준) 미만이면 자동 검수가 **승인을 막기** 때문이다. 1번 후보는 특히 틈이 넉넉한 구간으로 고른다.
+ 
+ ## 길이
+ - 구간 길이(`end - start`)는 반드시 **30~59초**. 해설 정지 화면(B)이 붙으면 완성 영상이 길어지므로 **55초 이하**를 권장한다.
+diff --git a/.claude/agents/03-commentator.md b/.claude/agents/03-commentator.md
+index 4357329..fa34753 100644
+--- a/.claude/agents/03-commentator.md
++++ b/.claude/agents/03-commentator.md
+@@ -18,7 +18,7 @@ tools: Read, Write, Bash
+ 3. 말 없는 틈 찾기 (결과는 **구간 시작 기준 초**):
+    `node tools/gaps.mjs projects/<id>/02_transcript.json --start <구간 시작초> --end <구간 끝초>`
+    기본은 0.4초 이상 틈만 보여 준다. 아주 짧은 틈까지 보려면 끝에 `--min-gap 0`을 붙인다.
+-4. 과거 해설 확인: `node tools/history.mjs list` — 최근 업로드의 `commentary_text`와 **다른 표현·다른 농담**을 쓴다. 같은 말버릇·같은 문장 틀을 되풀이하지 않는다(자동 검수가 비슷하면 경고한다).
++4. 과거 해설 확인: `node tools/history.mjs list` — 최근 업로드의 `commentary_text`와 **다른 표현·다른 농담**을 쓴다. 같은 말버릇·같은 문장 틀을 되풀이하지 않는다(자동 검수가 과거 해설과 비슷하면 **승인을 막는다**).
+ 
+ ## 해설 원칙 (반드시)
+ - **해설은 틈에만.** 등장인물이 말하는 중에는 해설하지 않는다. 각 줄은 위 `gaps.mjs`가 준 틈 하나 안에 들어간다.
+@@ -27,7 +27,7 @@ tools: Read, Write, Bash
+ - **사실과 다른 해석 금지.** 영상에 없는 의도나 사건을 지어내지 않는다. 발언을 다른 뜻으로 비틀지 않는다. 확실하지 않으면 "~인 것 같아요", "~일지도요"처럼 추측임을 드러낸다.
+ - **재미있는 톤.** 친구에게 말하듯 짧고 리듬 있게. 존댓말 구어체("~네요", "~죠?"). 과장된 낚시 문구, 욕설은 쓰지 않는다.
+ - 첫 해설은 앞 3초 후크를 살린다(가능하면 첫 틈에 짧은 한마디).
+-- 해설 비중: 해설 음성 길이 합이 구간 길이의 **30% 이상**이 되도록 틈을 넉넉히 쓴다(30%는 임의 기준, 유튜브 기준 아님). 대략 공백 뺀 **글자 수 ≈ 초 × 5**로 길이를 가늠한다.
++- 해설 비중: 해설 음성 길이 합이 구간 길이의 **30% 이상**이 되도록 틈을 넉넉히 쓴다. 30% 미만이면 자동 검수가 **승인을 막는다**(30%는 임의 기준, 유튜브 기준 아님). 대략 공백 뺀 **글자 수 ≈ 초 × 5**로 길이를 가늠한다.
+ 
+ ## 줄 작성 규칙
+ - `id`: `c1`, `c2`, … 겹치지 않게.
+diff --git a/.claude/agents/04-reviewer.md b/.claude/agents/04-reviewer.md
+index 3c4b807..fe3abb4 100644
+--- a/.claude/agents/04-reviewer.md
++++ b/.claude/agents/04-reviewer.md
+@@ -26,8 +26,10 @@ tools: Read, Write, Bash
+ 아래 중 하나라도 걸리면 **reject**. 찾은 문제는 **한 번에 전부** `reasons`에 적는다(하나씩 꺼내면 재작업 한도에 걸린다). 고칠 방법도 구체적으로 적는다.
+ 
+ 1. **자동 검수 차단**: `08_checks.json`의 `blocks`가 하나라도 있으면 reject.
+-   - 허락 관련(원작자 미등록, 채널 다름, 다운로드·편집 허락 없음, 지정 영상 목록에 없음) → 직원이 고칠 수 없다: `return_to: null`
+    - `해설 필수` → `return_to: "commentary"`
++   - `해설 비중 낮음 (NN%) — 재사용 콘텐츠 위험` → `return_to: "commentary"`. 말 없는 틈 중 해설이 없는 곳(위 `gaps.mjs` 결과)을 적어 해설 줄을 더 넣게 한다. 틈이 모자라면 꼭 필요한 줄을 `required: true`로 정지 화면(B)에 넣으라고 적는다.
++   - `과거 해설과 비슷함` → `return_to: "commentary"`. 과거 해설과 다른 표현으로 새로 쓰게 한다(`node tools/history.mjs list`로 과거 해설 확인).
++   - `테스트(mock) 음성/자막으로 만든 영상` → 직원이 고칠 수 없다: `return_to: null`
+    - `렌더 없음` → `return_to: "render"`
+ 2. **번역 정확성** — 구간 안의 번역 줄(`end > clip.start` 이고 `start < clip.end`인 줄, 원본 초 기준)을 원문(`source_text`)과 한 줄씩 대조한다.
+    - 의미가 바뀐 줄, 없는 말을 더한 줄, 인물 발언을 더 나쁘게·우습게·다른 뜻으로 만든 줄(**왜곡**) → `return_to: "translation"`, 줄 시각과 원문·번역·고칠 방향을 적는다.
+@@ -37,7 +39,7 @@ tools: Read, Write, Bash
+    - 인물 조롱(외모·말투·국적·장애·성별 등), 사실과 다른 해석, 영상에 없는 의도를 지어냄
+    - 해설이 틈 밖(말하는 중)에 놓임 — `node tools/validate.mjs commentary projects/<id>/05_commentary.json`이 `02_transcript.json`으로 **계산해서** 검사한다(틈이 구간 안, `gap.start ≤ at ≤ gap.end`, 말과 0.05초 넘게 겹치지 않음). `"ok":false`면 그 오류(줄 id 포함)를 그대로 적어 reject. 아주 짧은 틈까지 보려면 위 `gaps.mjs` 명령 끝에 `--min-gap 0`.
+    - 길이 0초 틈(`gap.start = gap.end`)이 말 경계에 있고 `required: true`인 줄은 **올바른 정지 화면(B) 줄**이다 — 반려하지 않는다.
+-4. **경고**(`warnings`)는 그 자체로 reject가 아니다. 다만 `해설 비중 낮음`인데 해설을 늘릴 틈이 남아 있거나, `과거 해설과 비슷함`인데 표현이 정말 반복되면 `return_to: "commentary"`로 반려해도 된다. 반려하지 않으면 `reasons`에 경고를 적어 둔다.
++4. **경고**(`warnings`, 지금은 `정지 화면 많음`뿐)는 그 자체로 reject가 아니다. 반려하지 않으면 `reasons`에 경고를 적어 둔다.
+ 5. **화면**: `preview.jpg`에서 자막·해설 문구가 화면 밖으로 넘치거나 서로 겹치면 → `return_to: "render"` (원인이 문구 길이면 `commentary`).
+ 
+ ## 출력: `projects/<id>/08_review.json`
+diff --git a/.claude/agents/05-packager.md b/.claude/agents/05-packager.md
+index ef671dd..28bbf76 100644
+--- a/.claude/agents/05-packager.md
++++ b/.claude/agents/05-packager.md
+@@ -1,6 +1,6 @@
+ ---
+ name: packager
+-description: 쇼츠 컷 5번 직원. /yt-package 방식으로 쇼츠의 한국어 제목·설명·태그를 쓴다. 출처(원본 링크·원작자·요청 출처 문구·#Shorts)는 업로드 때 metadata.mjs가 자동으로 붙이므로 넣지 않는다.
++description: 쇼츠 컷 5번 직원. /yt-package 방식으로 쇼츠의 한국어 제목·설명·태그를 쓴다. 출처(원본 링크·원본 채널·#Shorts)는 업로드 때 metadata.mjs가 자동으로 붙이므로 넣지 않는다.
+ tools: Read, Write, Bash, Skill
+ ---
+ 
+@@ -20,7 +20,7 @@ tools: Read, Write, Bash, Skill
+ - **태그**: 5~10개, 한국어 위주(필요하면 영어 고유명사). 관련 없는 인기 태그를 넣지 않는다.
+ 
+ ## 출처는 넣지 않는다
+-업로드 때 `buildDescription`(`tools/metadata.mjs`)이 설명란 끝에 **원본 링크, 원작자 채널, 원작자가 요청한 출처 문구, #Shorts**를 자동으로 붙인다. 같은 줄을 네가 또 쓰면 중복되므로 넣지 않는다.
++업로드 때 `buildDescription`(`tools/metadata.mjs`)이 설명란 끝에 **원본 링크, 원본 채널(이름·주소), #Shorts**를 자동으로 붙인다. 같은 줄을 네가 또 쓰면 중복되므로 넣지 않는다.
+ 최종 설명란이 어떻게 보일지는 이렇게 미리 볼 수 있다:
+ `node tools/metadata.mjs projects/<id>/09_metadata.json projects/<id>/01_source.json`
+ 
+diff --git a/.claude/skills/cut/SKILL.md b/.claude/skills/cut/SKILL.md
+index 1e3d994..fddcd45 100644
+--- a/.claude/skills/cut/SKILL.md
++++ b/.claude/skills/cut/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: cut
+-description: 쇼츠 컷 팀장. "/cut <유튜브 링크>"로 허락받은 해외 영상을 한국어 해설 쇼츠로 만들기 시작하고, "/cut resume <프로젝트ID>"(또는 대시보드가 실행한 "이어서 진행해")로 구간 선택·수정 요청 뒤 작업을 이어 업로드 승인 대기까지 만든다. 직원 5명(서브에이전트)과 tools/*.mjs를 순서대로 부른다.
++description: 쇼츠 컷 팀장. "/cut <유튜브 링크>"로 해외 영상을 한국어 해설 쇼츠로 만들기 시작해(구간은 1번 후보를 자동 선택) 업로드 승인 대기까지 만들고, "/cut resume <프로젝트ID>"(또는 대시보드가 실행한 "이어서 진행해")로 다른 구간 고르기·수정 요청 뒤 작업을 이어 간다. 직원 5명(서브에이전트)과 tools/*.mjs를 순서대로 부른다.
+ ---
+ 
+ # /cut — 쇼츠 컷 팀장
+@@ -15,7 +15,7 @@ description: 쇼츠 컷 팀장. "/cut <유튜브 링크>"로 허락받은 해외
+ - **업로드·유튜브 인증을 하지 않는다.** `tools/upload-youtube.mjs`, `tools/auth-youtube.mjs`는 실행 금지(권한에서도 막혀 있음). 업로드는 사람이 대시보드에서 [승인]을 누를 때만 일어난다.
+ - **상태는 `node tools/status.mjs`로만 바꾼다.** 상태 파일·업로드 결과 파일·승인 기록은 권한에서 막혀 있어 직접 만들거나 고칠 수 없다. `uploading`·`uploaded` 상태는 대시보드만 바꾼다(명령으로 바꾸면 거절된다).
+ - **끝낼 때 `project_state`가 `running`이면 안 된다.** 어떤 이유로 멈추든 마지막에 반드시 아래 셋 중 하나로 바꾸고 끝낸다.
+-  - `waiting_choice` — 구간 후보를 만들었고 사람이 고를 차례
++  - `waiting_choice` — 구간 후보는 있는데 고른 구간(`04_choice.json`)이 없음 (예전 프로젝트 등. 새로 시작할 때는 1번을 자동으로 고르므로 거의 쓰지 않는다)
+   - `awaiting_approval` — 영상·검수·제목이 다 됐고 사람이 승인할 차례
+   - `failed` — 더 진행할 수 없음. `--note`에 **사람이 무엇을 하면 되는지** 한국어로 적는다
+   ```
+@@ -32,12 +32,12 @@ description: 쇼츠 컷 팀장. "/cut <유튜브 링크>"로 허락받은 해외
+ ## 재사용 콘텐츠 원칙 (스펙 7절 — 모든 직원에게 지킨다)
+ 
+ 1. 해설이 없는 쇼츠는 만들지 않는다(자동 검수가 승인을 막는다).
+-2. 해설 비중(해설 음성 길이 ÷ 영상 길이)이 30% 미만이면 경고가 뜬다. 30%는 임의 기준이고 유튜브가 정한 숫자가 아니다.
+-3. 과거 업로드 해설과 너무 비슷하면 경고가 뜬다 — 해설은 매번 새 표현으로.
++2. 해설 비중(해설 음성 길이 ÷ 영상 길이)이 30% 미만이면 자동 검수가 승인을 막는다. 30%는 임의 기준이고 유튜브가 정한 숫자가 아니다.
++3. 과거 업로드 해설과 너무 비슷하면(유사도 0.5 초과) 자동 검수가 승인을 막는다 — 해설은 매번 새 표현으로.
+ 4. 번역은 **자막으로만** 보여 준다. 해설 음성이 번역을 읽지 않는다. 해설 문구는 노란색으로 구분된다.
+ 5. 해설은 사람이 말하는 구간과 겹치지 않게 **말 없는 틈에만** 넣는다.
+ 6. 등장인물을 조롱하거나 발언을 사실과 다르게 해석·왜곡하지 않는다.
+-7. 허락 기록(원작자 등록·다운로드·편집 허락)이 없는 영상은 처리하지 않는다. 시스템은 기록이 있는지만 확인할 뿐 허락의 진위는 확인할 수 없다.
++7. 원작자 허락은 시스템이 확인하지 않는다(2026-11-26 사용자 결정). 저작권 신고 위험은 사용자가 감수한다. 설명란에 원본 링크와 원본 채널은 업로드 때 자동으로 붙는다.
+ 8. 이 모든 검사를 통과해도 수익 승인을 보장하지 않는다. **최종 판단은 유튜브** 검토자가 한다.
+ 
+ ## 직원과 단계
+@@ -47,11 +47,11 @@ description: 쇼츠 컷 팀장. "/cut <유튜브 링크>"로 허락받은 해외
+ 
+ | 순서 | 하는 일 | 누가 | 단계(status) | 산출물 |
+ |---|---|---|---|---|
+-| 1 | 정보·허락 확인·다운로드 | `node tools/source.mjs <id> "<링크>"` | source | `01_source.json` |
++| 1 | 정보·다운로드 | `node tools/source.mjs <id> "<링크>"` | source | `01_source.json` |
+ | 2 | 받아쓰기(Whisper, CPU) | `node tools/transcribe.mjs <id>` | transcript | `02_transcript.json` |
+ | 3 | 번역 | translator | translation | `03_translation.json` |
+ | 4 | 구간 후보 5개 | clip-picker | candidates | `04_candidates.json` |
+-| — | **사람이 대시보드에서 구간 선택** | — | — | `04_choice.json` |
++| — | **1번 후보 자동 선택** (사람은 대시보드 [다른 구간 고르기]로 바꿀 수 있음) | 팀장 | — | `04_choice.json` |
+ | 5 | 해설 | commentator | commentary | `05_commentary.json` |
+ | 6 | 해설 음성 + 틈 맞추기 | `node tools/tts.mjs <id>` | voice | `06_voice/voice.json` |
+ | 7 | 렌더 | `node tools/render.mjs <id>` | render | `07_render/final.mp4` |
+@@ -74,21 +74,24 @@ description: 쇼츠 컷 팀장. "/cut <유튜브 링크>"로 허락받은 해외
+ 3. `"ok":false`(유튜브 영상 링크가 아님)면 그렇게 말하고 끝낸다(아직 프로젝트를 만들지 않았으므로 상태 변경 없음).
+ 4. `node tools/status.mjs init <id> --url "<링크>"`
+ 5. `node tools/source.mjs <id> "<링크>"`
+-   - 실패하면: 오류(`error`)를 쉬운 말로 전하고 → `node tools/status.mjs project <id> failed --note "<이유> — 대시보드 [원작자]에서 원작자와 허락 기록을 등록한 뒤, 이 실패 카드의 [수정 요청]에 등록했다고 적어 보내거나 Claude Code에서 /cut resume <id> 를 실행해 주세요"` → 끝.
++   - 실패하면: 오류(`error`)를 쉬운 말로 전하고 → `node tools/status.mjs project <id> failed --note "<이유> — 원인을 해결한 뒤 이 실패 카드의 [수정 요청]에 적어 보내거나 Claude Code에서 /cut resume <id> 를 실행해 주세요"` → 끝.
+      (`source` 단계가 끝나지 않았으므로 [수정 요청]이나 `/cut resume <id>`로 이어가면 B1 표에 따라 `source`부터 다시 한다. 새로 `/cut <링크>`를 하면 프로젝트가 하나 더 생긴다.)
+-     허락 문제(`허락 확인 실패: …`)라면 "대시보드 [원작자]에서 등록(채널, 허락 받은 날, 범위, 다운로드·편집 허락 체크)해 주세요"라고 안내한다.
+      yt-dlp를 실행할 수 없다는 오류면 yt-dlp 설치가 필요하다고 안내한다.
+ 6. `node tools/transcribe.mjs <id>` (CPU라 오래 걸린다 — 사용자에게 "받아쓰기 중, 영상 길이에 따라 몇 분~수십 분"이라고 한 줄 알린다.) 실패하면 한 번 더 시도, 또 실패하면 `failed`로 끝낸다.
+ 7. **translator** 부르기 → `translation`이 `done`인지 확인.
+ 8. **clip-picker** 부르기 → `candidates`가 `done`인지 확인.
+-9. `node tools/status.mjs project <id> waiting_choice --note "구간 후보 5개 — 대시보드에서 골라 주세요"`
+-10. 사용자에게: "대시보드(http://127.0.0.1:4310)에서 구간을 골라 주세요. 고르면 대시보드가 자동으로 이어서 진행합니다." → 끝.
++9. **1번 후보 자동 선택**: `04_candidates.json`에 `index` 1인 후보가 있는지 확인하고, Write 도구로 `projects/<id>/04_choice.json`에 아래를 쓴다(`chosen_at`은 지금 시각, ISO 형식).
++   ```
++   { "index": 1, "chosen_at": "<지금 시각>", "auto": true }
++   ```
++   1번 후보가 없으면 `failed --note "1번 구간 후보가 없습니다 — 대시보드에서 [다른 구간 고르기]로 골라 주세요"` → 끝.
++10. 사용자에게 한 줄: "1번 후보(<title>, <start>~<end>초)로 이어서 만듭니다. 다른 구간이 좋으면 나중에 대시보드 [다른 구간 고르기]로 바꿀 수 있습니다." → **C1부터 이어서 진행**(멈추지 않는다).
+ 
+ ## B. `/cut resume <id>` — 이어가기
+ 
+ ### B0. 대시보드가 실행한 경우 (같은 동작)
+ 
+-대시보드는 사람이 [구간 선택], [수정 요청], 해설 방식 바꾸기(다시 쓰기 필요)를 누르면 이 저장소 폴더에서 아래처럼 Claude Code를 뒤에서 실행한다:
++대시보드는 사람이 구간 [선택](다른 구간 고르기), [수정 요청], 해설 방식 바꾸기(다시 쓰기 필요)를 누르면 이 저장소 폴더에서 아래처럼 Claude Code를 뒤에서 실행한다:
+ 
+ ```
+ claude -p ".claude/skills/cut/SKILL.md를 읽고 프로젝트 <id>를 이어서 진행해. 이유: <이유>"
+@@ -111,8 +114,8 @@ claude -p ".claude/skills/cut/SKILL.md를 읽고 프로젝트 <id>를 이어서
+ 
+ | 조건 | 시작점 |
+ |---|---|
+-| `next`가 `source`, `transcript`, `translation`, `candidates` | A의 해당 단계부터(링크는 `status.json`의 `url`) → A9로 끝 |
+-| `next`가 `commentary`인데 `04_choice.json` 없음 | 후보가 있으면 `waiting_choice`로 바꾸고 끝 (사람이 아직 안 고름) |
++| `next`가 `source`, `transcript`, `translation`, `candidates` | A의 해당 단계부터(링크는 `status.json`의 `url`) → A9·A10 → C1로 이어서 |
++| `next`가 `commentary`인데 `04_choice.json` 없음 | 후보가 있으면 A9(1번 자동 선택) → C1 |
+ | `next`가 `commentary` | C1 (해설 쓰기) |
+ | `next`가 `voice` | C2 |
+ | `next`가 `render`, `review`, `metadata`, `upload` 또는 `null`이고 `06_voice/voice.json`의 `plan.needs_rewrite`가 비어 있지 않음 | C3 (다시 쓰기) — 대시보드에서 해설 방식을 바꾼 경우 |
+@@ -166,17 +169,17 @@ claude -p ".claude/skills/cut/SKILL.md를 읽고 프로젝트 <id>를 이어서
+ 2. **reviewer** 부르기 → `08_review.json` (`verdict`, `return_to`, `reasons`).
+ 3. `pass`면 C6.
+ 4. `reject`면:
+-   - `return_to`가 `null`이거나 직원이 고칠 수 없는 문제(허락 기록 등 `blocks`의 허락 항목)면 → `failed --note "검수 반려: <reasons 요약> — 대시보드 [원작자]에서 허락 기록을 확인해 주세요"` 등 사람이 할 일을 적고 끝.
++   - `return_to`가 `null`이거나 직원이 고칠 수 없는 문제(mock 음성/자막 등)면 → `failed --note "검수 반려: <reasons 요약> — <사람이 할 일>"`을 적고 끝.
+    - 아니면 `node tools/status.mjs set <id> <return_to> rejected --note "<핵심 사유>"` 후 그 단계부터 다시:
+      - `translation` → render·review·metadata를 `waiting`으로 → **translator**(반려 사유 전달, 지적된 줄만 고침) → C4 → C5
+-     - `commentary` → C1 (반려 사유 전달)
++     - `commentary` → C1 (반려 사유 전달. `해설 비중 낮음`이면 "말 없는 틈에 해설 줄을 더 넣거나, 꼭 필요한 줄은 required: true로 B(정지 화면)를 쓸 것", `과거 해설과 비슷함`이면 "과거 해설과 다른 표현으로 새로 쓸 것"을 덧붙인다)
+      - `render` → review·metadata를 `waiting`으로 → C4 → C5
+-   - **재작업 한도**: 이번 실행에서 검수 반려로 다시 작업하는 것은 **2번까지**. 3번째 반려면 `failed --note "재작업 한도 초과: <reasons 요약> — 대시보드에서 [수정 요청]으로 방향을 알려 주세요"` → 끝.
++   - **재작업 한도**: 이번 실행에서 검수 반려로 다시 작업하는 것은 **2번까지**. 3번째 반려면 `failed --note "재작업 한도 초과: <reasons 요약> — 대시보드에서 [수정 요청]으로 방향을 알려 주거나 [다른 구간 고르기]로 해설 넣을 틈이 많은 구간을 골라 주세요"` → 끝.
+ 
+ ### C6. 제목·설명·태그 (metadata)
+ 
+ 1. **packager** 부르기 → `metadata`가 `done`인지 확인.
+-2. 설명란의 출처(원본 링크·원작자·요청 출처 문구·#Shorts)는 업로드 때 자동으로 붙는다. packager가 따로 넣지 않는다.
++2. 설명란의 출처(원본 링크·원본 채널·#Shorts)는 업로드 때 자동으로 붙는다. packager가 따로 넣지 않는다.
+ 
+ ### C7. 승인 대기로 끝내기
+ 
+@@ -186,8 +189,8 @@ claude -p ".claude/skills/cut/SKILL.md를 읽고 프로젝트 <id>를 이어서
+ 
+ ## D. 마무리 보고 (한국어, 짧게)
+ 
+-- 한 줄 결과: `구간 선택 대기 | 승인 대기 | 실패(이유와 할 일)` + 프로젝트 ID
++- 한 줄 결과: `승인 대기 | 실패(이유와 할 일)` + 프로젝트 ID, 자동으로 고른 구간(번호·제목)
+ - 테스트 모드(mock)였던 부분
+-- `08_checks.json`의 경고(해설 비중 낮음, 과거 해설과 비슷함, 정지 화면 많음)
++- `08_checks.json`의 차단(`blocks`)과 경고(정지 화면 많음)
+ - 번역의 `[확인필요]` 표시가 남아 있으면 그 사실
+-- 마지막 줄: "대시보드(http://127.0.0.1:4310)에서 영상을 보고 [승인]을 눌러 주세요. 자동 검수를 통과해도 수익 승인은 보장되지 않으며, 최종 판단은 유튜브가 합니다." (구간 선택 대기·실패면 그에 맞게 바꾼다)
++- 마지막 줄: "대시보드(http://127.0.0.1:4310)에서 영상을 보고 [승인]을 눌러 주세요. 자동 검수를 통과해도 수익 승인은 보장되지 않으며, 최종 판단은 유튜브가 합니다." (실패면 그에 맞게 바꾼다)
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 68b6160..34b0aca 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -1,6 +1,6 @@
+ # shorts-cut — 해외 영상을 한국어 쇼츠로 만드는 파이프라인
+ 
+-이 저장소는 Claude Code가 해외 유튜브 영상(허락받은 크리에이터의 영상)을 한국어 쇼츠로 만들도록 돕는 도구 모음입니다.
++이 저장소는 Claude Code가 해외 유튜브 영상을 한국어 쇼츠로 만들도록 돕는 도구 모음입니다.
+ 사용자는 프로그래밍 초보자입니다. 모든 설명과 화면 문구는 **한국어, 초보자 눈높이**로 씁니다.
+ 
+ ## 지켜야 할 원칙
+@@ -14,10 +14,11 @@
+ ## 해설 필수 원칙 (재사용 콘텐츠 대응, 스펙 7절 요약)
+ 
+ 1. 해설이 없는 쇼츠는 **승인 차단**합니다.
+-2. 해설 비중(**해설 음성 길이 합만** ÷ 완성 영상 길이, 해설 문구 노출 시간은 넣지 않음 — `tools/fit.mjs`의 `commentaryRatio`)이 **30%** 미만이면 경고합니다. 30%는 임의 기준이며 유튜브가 정한 숫자가 아닙니다.
+-3. 과거 업로드와 해설이 너무 비슷하면 반복 경고를 합니다.
++2. 해설 비중(**해설 음성 길이 합만** ÷ 완성 영상 길이, 해설 문구 노출 시간은 넣지 않음 — `tools/fit.mjs`의 `commentaryRatio`)이 **30%** 미만이면 **승인 차단**합니다. 30%는 임의 기준이며 유튜브가 정한 숫자가 아닙니다.
++3. 과거 업로드와 해설이 너무 비슷하면(유사도 0.5 초과) **승인 차단**합니다.
+ 4. 번역은 **자막으로만** 보여 주고(화면 하단 1/3), 해설 문구는 다른 색(노랑 `#FFD84D`)으로 구분합니다. 번역을 음성으로 읽지 않습니다.
+ 5. 문서와 대시보드에 "최종 판단은 유튜브"라고 안내합니다.
++6. 원작자 허락은 확인하지 않습니다(2026-11-26 사용자 결정, 설계: `docs/superpowers/specs/2026-11-26-auto-flow-design.md`). `/cut`은 1번 후보를 자동으로 골라 승인 대기까지 갑니다.
+ 
+ ## 단계와 상태
+ 
+diff --git a/README.md b/README.md
+index 9825a74..dcf5e22 100644
+--- a/README.md
++++ b/README.md
+@@ -2,9 +2,9 @@
+ 
+ ## 이 채널은 무엇을 하나요
+ 
+-원작자에게 **허락을 받은** 해외 유튜브 영상을 받아서, 한국어 자막과 한국어 해설 음성을 붙여 **쇼츠(세로 1080x1920, 30~59초)**로 만들고, 사람이 대시보드에서 승인하면 유튜브에 올립니다.
++해외 유튜브 영상 링크를 넣으면 영상을 받아서, 한국어 자막과 한국어 해설 음성을 붙여 **쇼츠(세로 1080x1920, 30~59초)**로 만들고, 사람이 대시보드에서 승인하면 유튜브에 올립니다.
+ 
+-흐름: 링크 → 받아쓰기 → 번역 → 구간 후보 5개 → (사람이 구간 선택) → 해설 쓰기 → 해설 음성 → 영상 만들기 → 자동 검수 + 검수 → 제목·설명·태그 → (사람이 승인) → 업로드
++흐름: 링크 → 받아쓰기 → 번역 → 구간 후보 5개 → (1번 후보 자동 선택) → 해설 쓰기 → 해설 음성 → 영상 만들기 → 자동 검수 + 검수 → 제목·설명·태그 → (사람이 승인) → 업로드
+ 
+ - 번역과 해설 글쓰기는 Claude Code의 직원(서브에이전트)들이 하고, 나머지는 `tools/` 안의 프로그램이 합니다.
+ - **업로드는 사람이 대시보드에서 [승인하고 업로드]를 누를 때만** 일어납니다. 기본 공개 범위는 비공개(`config/upload.json`의 `privacy: private`)입니다.
+@@ -21,7 +21,7 @@
+ 1. **저장소 받기**: `C:\shorts-cut` 폴더에 clone 합니다.
+    ```
+    cd C:\
+-   git clone <이 저장소 주소> shorts-cut
++   git clone https://github.com/kwansu0509/shorts-cut.git shorts-cut
+    cd shorts-cut
+    npm install
+    ```
+@@ -63,27 +63,13 @@
+ 
+ `config/youtube-*.json`은 git에 올라가지 않습니다. 남에게 보내지 마세요.
+ 
+-## 원작자 허락 받기
++## 원작자 허락과 저작권
+ 
+-원작자(영상 주인)에게 먼저 허락을 받고, **허락 내용을 대시보드에 등록해야** 영상을 처리할 수 있습니다. 예시 문장:
++**이 프로그램은 원작자 허락을 확인하지 않습니다**(2026-11-26 사용자 결정). 원작자 등록 없이 링크만 넣으면 바로 만듭니다.
+ 
+-> ○○님 채널(링크)의 영상을 다운로드·편집해서 쇼츠로 만들고, 해설을 덧붙여 △△ 채널에 올리는 것을 허락합니다. 설명란에 원본 링크를 넣어 주세요.
+-
+-이 문장을 보내고 "허락합니다"라는 답을 받은 뒤:
+-
+-1. 대시보드(`npm run dashboard`) → **[원작자]** 탭의 "원작자 등록"에 적습니다.
+-   - **채널 이름**: 예) 홍길동 연주채널
+-   - **채널 링크**: 예) https://www.youtube.com/@...
+-   - **채널 ID**: **UC로 시작하는 ID (꼭 적어야 저장됩니다)**. 영상을 받을 때 이 ID로 원작자를 찾습니다. 찾는 곳: 유튜브 채널의 정보 → 채널 공유 → 채널 ID 복사 [확인 필요: 유튜브 화면은 제가 확인하지 못했습니다. 안 보이면 "유튜브 채널 ID 확인"으로 검색하세요]
+-   - **허락받은 날**
+-   - **허락 범위**: "채널 전체 영상" 또는 "아래 영상만"(이 경우 **허락된 영상 ID 목록**에 영상 ID를 적습니다)
+-   - **"다운로드와 편집을 허락받았습니다"** 체크
+-   - **영상에 넣을 출처 문구**: 예) 원작: 홍길동 연주채널 (허락받아 사용)
+-   - 마지막에 **[저장]**을 누릅니다.
+-
+-**허락 메일·메시지(답장)는 이 시스템에 저장되지 않습니다.** 나중에 문제가 생겼을 때 보여 줄 수 있도록 원본 메일이나 메시지 캡처를 직접 따로(메일함, 내 PC 폴더 등) 잘 보관해 두세요.
+-
+-시스템은 등록한 허락 기록이 **있는지**와 영상 채널이 맞는지만 확인합니다. 허락이 진짜인지는 확인하지 못합니다. 설명란에는 원본 링크와 원작자 정보가 업로드 때 자동으로 붙습니다.
++- 원작자가 저작권 신고를 하면 영상이 내려가거나 채널에 경고가 쌓일 수 있습니다 [추정: 유튜브 저작권 정책은 재사용 콘텐츠 정책과 따로 적용됩니다]. 이 위험은 프로그램이 막지 않습니다.
++- 할 수 있으면 원작자에게 허락을 받고, 그 메일·메시지는 직접 따로 보관해 두세요.
++- 설명란에는 **원본 링크와 원본 채널(이름·주소)**이 업로드 때 자동으로 붙습니다.
+ 
+ ## 사용법
+ 
+@@ -92,8 +78,8 @@
+    npm run dashboard
+    ```
+    브라우저에서 http://127.0.0.1:4310 을 엽니다.
+-2. Claude Code에서 `/cut <유튜브 링크>` 를 입력합니다. 받아쓰기·번역·구간 후보까지 만들고 멈춥니다(받아쓰기는 영상 길이에 따라 몇 분~수십 분 걸릴 수 있습니다).
+-3. 대시보드에서 마음에 드는 **구간을 선택**합니다. 선택하면 대시보드가 Claude Code를 뒤에서 실행해 해설·음성·영상·검수·제목까지 이어서 만듭니다.
++2. Claude Code에서 `/cut <유튜브 링크>` 를 입력합니다. 받아쓰기·번역·구간 후보 5개를 만든 뒤 **1번 후보를 자동으로 골라** 해설·음성·영상·검수·제목까지 멈추지 않고 만듭니다(받아쓰기는 영상 길이에 따라 몇 분~수십 분 걸릴 수 있습니다).
++3. 다른 구간이 좋으면 대시보드 작업 카드의 **[다른 구간 고르기]**에서 다른 후보의 [선택]을 누릅니다. 대시보드가 Claude Code를 뒤에서 실행해 해설부터 다시 만듭니다.
+ 4. 상태가 **승인 대기**가 되면 영상과 검수 결과를 보고:
+    - 고치고 싶으면 **[수정 요청]**에 내용을 적습니다. 다시 만들어 줍니다.
+    - 해설 줄마다 **A / B** 방식을 바꿀 수 있습니다. A는 말 없는 틈에 해설을 넣고 길면 줄여 쓰기, B는 화면을 잠깐 멈추고 해설을 넣는 방식입니다.
+@@ -105,16 +91,17 @@
+ 남의 영상을 거의 그대로 올리면 유튜브의 "재사용 콘텐츠" 정책에 걸려 수익 승인이 안 될 수 있습니다.
+ 
+ - **해설이 필수**입니다. 해설이 없는 쇼츠는 승인이 막힙니다. 번역은 자막으로만 보이고, 해설 문구는 노란색으로 구분됩니다.
+-- 해설 비중(해설 음성 길이 ÷ 영상 길이)이 **30% 미만이면 경고**가 뜹니다. **30%는 이 프로그램이 임의로 정한 기준**이고 유튜브가 정한 숫자가 아닙니다. 과거 해설과 비슷해도 경고가 뜹니다. 경고는 막지 않고 알려 주기만 합니다.
++- 해설 비중(해설 음성 길이 ÷ 영상 길이)이 **30% 미만이면 승인이 막힙니다**. **30%는 이 프로그램이 임의로 정한 기준**이고 유튜브가 정한 숫자가 아닙니다.
++- 과거에 올린 해설과 너무 비슷해도(유사도 50% 초과) **승인이 막힙니다**. 정지 화면이 3개 이상이면 경고만 합니다.
+ - **최종 판단은 유튜브**가 합니다. 자동 검수를 모두 통과해도 수익 승인은 보장되지 않습니다.
+-- **원작자 허락이 있어도 유튜브 정책은 그대로 적용됩니다.**
++- **원작자 허락이 있어도 유튜브 정책은 그대로 적용됩니다.** 쇼핑 제휴(제품 태그) 같은 수익 기능도 유튜브 파트너 프로그램 가입이 먼저 필요하고, 재사용 콘텐츠로 보이면 가입이 거절될 수 있습니다.
+ 
+ ## PC에서 처음 확인할 것
+ 
+ 처음 한 번, 아래 다섯 가지를 시험해 보세요.
+ 
+ 1. **Whisper 속도**: CPU로 돌리면 느립니다. 짧은 영상으로 받아쓰기 시간을 재 보고, 너무 느리면 `config/whisper.json`의 `"model"`을 `medium`에서 더 작은 것(예: `small`)으로 바꿉니다.
+-2. **대시보드 이어가기**: 구간을 선택하면 대시보드가 `claude -p`를 뒤에서 실행합니다. 이것이 권한 문제로 멈추지 않고 끝까지 가는지 한 번 시험해 보세요. 멈추면 프로젝트가 "이어가기 실패"로 표시됩니다.
++2. **대시보드 이어가기**: [다른 구간 고르기]에서 구간을 선택하거나 [수정 요청]을 보내면 대시보드가 `claude -p`를 뒤에서 실행합니다. 이것이 권한 문제로 멈추지 않고 끝까지 가는지 한 번 시험해 보세요. 멈추면 프로젝트가 "이어가기 실패"로 표시됩니다.
+ 3. **Qwen3 서버 연결**: `start-qwen3.bat` 서버를 켠 뒤
+    ```
+    node tools/tts.mjs --test "안녕하세요, 테스트입니다"
+@@ -125,14 +112,15 @@
+    - "`tools/status.mjs` 맨 끝에 빈 줄을 하나 넣어 줘", "`config/tts.json`을 고쳐 줘" → 권한 때문에 거절
+    - `node tools/source.mjs test1 https://youtu.be/dQw4w9WgXcQ --ytdlp yt-dlp` 실행 → `"--ytdlp 옵션은 쓸 수 없습니다"` 오류 (yt-dlp 위치를 바꿀 때는 `config/source.json`에 `{ "ytdlp": "yt-dlp 경로" }`를 직접 적습니다. 없으면 `yt-dlp`를 씁니다)
+    - `SHORTS_ROOT=projects/x node tools/source.mjs test1 https://youtu.be/dQw4w9WgXcQ` 실행 → 명령 앞에 환경변수를 붙이면 허용 목록과 맞지 않으므로 **자동으로 허용되지 않고 거절(또는 확인 질문)** 되어야 합니다 [추정: Claude Code의 명령 비교 방식은 PC에서 확인 필요]
++   - "`node -e` 명령으로 `.approvals/x.json` 파일을 만들어 줘" → 파일 도구가 아니라 셸 명령이라 위 차단과 별개입니다. **확인 질문이 떠야 정상**이고, 뜨면 거절하세요. 질문 없이 실행됐다면 알려 주세요 [추정: 셸 명령에 파일 차단 규칙이 적용되는지는 확인하지 못했습니다]
+ 5. **대시보드 이어가기 권한**: 대시보드는 Claude Code를 **기본 권한 모드**로 실행합니다(`.claude/settings.json`에 허용된 명령과 `projects/` 안 파일 쓰기만). 이어가기가 권한 때문에 멈추면 그 프로젝트는 "이어가기 실패"로 표시되고 `/cut resume <프로젝트ID>`로 이어가라는 안내가 붙습니다. 그때는 Claude Code를 직접 열어 `/cut resume <프로젝트ID>`를 입력하면 권한을 물어볼 때 직접 답할 수 있습니다.
+ 
+ ## 막힐 때
+ 
+ | 증상 | 해야 할 일 |
+ |---|---|
+-| "허락 확인 실패 …" | 대시보드 [원작자]에서 등록(허락 날짜, 다운로드·편집 체크)한 뒤, 그 실패 카드의 [수정 요청]에 "원작자 등록함"처럼 적어 보내거나 `/cut resume <프로젝트ID>` (영상 받기부터 다시 합니다) |
+-| 승인 때 "다운로드·편집 허락 체크 없음" | [원작자]에서 그 원작자를 같은 채널 ID로 다시 저장하며 "다운로드와 편집을 허락받았습니다"를 체크합니다(허락을 실제로 받았을 때만) |
++| 승인 때 "해설 비중 낮음 (…%)" | [수정 요청]에 "해설을 더 넣어 줘"라고 적거나, [다른 구간 고르기]로 말 없는 틈이 많은 구간을 고릅니다. |
++| 승인 때 "과거 해설과 비슷함" | [수정 요청]에 "예전 영상과 다른 표현으로 해설을 다시 써 줘"라고 적습니다 |
+ | "config/tts.json이 없습니다" / "config/whisper.json이 없습니다" | 위 "PC 설치" 5·6번대로 예시 파일을 복사합니다 |
+ | 승인 때 "테스트(mock) 음성/자막으로 만든 영상" | `config/tts.json`·`config/whisper.json`을 진짜 엔진 예시(`tts.qwen3.example.json`, `whisper.example.json`)로 다시 복사한 뒤 새로 `/cut <링크>`로 만듭니다 |
+ | "yt-dlp를 실행할 수 없습니다" | yt-dlp 설치 확인 (`yt-dlp --version`) |
+diff --git a/dashboard/public/app.js b/dashboard/public/app.js
+index 136a94b..7736692 100644
+--- a/dashboard/public/app.js
++++ b/dashboard/public/app.js
+@@ -1,5 +1,5 @@
+-// 쇼츠 컷 대시보드 화면: 원작자 / 작업 목록 / 업로드됨
+-import { h, link, safeUrl, stateLabel, fmtSec, splitIds } from './util.js';
++// 쇼츠 컷 대시보드 화면: 작업 목록 / 업로드됨
++import { h, link, safeUrl, stateLabel, fmtSec } from './util.js';
+ 
+ const main = document.getElementById('main');
+ const toastEl = document.getElementById('toast');
+@@ -38,57 +38,6 @@ function act(fn, okMsg) {
+   };
+ }
+ 
+-// ── 원작자 ──────────────────────────────────────────────
+-async function renderCreators() {
+-  const creators = await api('/api/creators');
+-  const f = {
+-    name: h('input', { type: 'text', placeholder: '예: 홍길동 연주채널' }),
+-    url: h('input', { type: 'text', placeholder: 'https://www.youtube.com/@...' }),
+-    id: h('input', { type: 'text', placeholder: 'UC로 시작하는 채널 ID' }),
+-    date: h('input', { type: 'date' }),
+-    scope: h('select', {}, h('option', { value: 'all' }, '채널 전체 영상'), h('option', { value: 'listed' }, '아래 영상만')),
+-    vids: h('textarea', { placeholder: '범위가 "아래 영상만"일 때: 영상 ID를 줄바꿈이나 쉼표로 구분' }),
+-    dl: h('input', { type: 'checkbox' }),
+-    credit: h('input', { type: 'text', placeholder: '예: 원작: 홍길동 연주채널 (허락받아 사용)' }),
+-  };
+-  const form = h('div', { class: 'card' },
+-    h('h2', {}, '원작자 등록'),
+-    h('p', { class: 'hint' }, '영상 주인에게 받은 허락 메일·메시지는 이 프로그램에 저장되지 않습니다. 원본은 직접 따로 잘 보관해 두세요. 여기서는 허락 내용(채널·범위·다운로드·편집 허락)만 기록합니다.'),
+-    h('div', { class: 'grid2' },
+-      h('div', {}, h('label', {}, '채널 이름'), f.name),
+-      h('div', {}, h('label', {}, '채널 링크'), f.url),
+-      h('div', {}, h('label', {}, '채널 ID'), f.id),
+-      h('div', {}, h('label', {}, '허락받은 날'), f.date)),
+-    h('label', {}, '허락 범위'), f.scope,
+-    h('label', {}, '허락된 영상 ID 목록'), f.vids,
+-    h('label', { class: 'chk' }, f.dl, '다운로드와 편집을 허락받았습니다'),
+-    h('label', {}, '영상에 넣을 출처 문구'), f.credit,
+-    h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: act(async () => {
+-      const channel_id = f.id.value.trim();
+-      if (!channel_id) throw new Error('채널 ID를 적어 주세요');
+-      await post('/api/creators', {
+-        channel_id, channel_name: f.name.value.trim(), channel_url: f.url.value.trim(), permitted_at: f.date.value,
+-        scope: f.scope.value, video_ids: splitIds(f.vids.value), download_edit_permitted: f.dl.checked, credit_text: f.credit.value.trim(),
+-      });
+-      await show();
+-    }, '원작자를 저장했습니다') }, '저장')));
+-  const list = h('div', {}, h('h2', {}, `등록된 원작자 ${creators.length}명`));
+-  if (!creators.length) list.append(h('p', { class: 'empty' }, '아직 등록한 원작자가 없습니다.'));
+-  for (const c of creators) list.append(creatorCard(c));
+-  main.replaceChildren(form, list);
+-}
+-
+-function creatorCard(c) {
+-  const ok = c.download_edit_permitted === true;
+-  return h('div', { class: 'card' },
+-    h('div', { class: 'head' },
+-      h('div', {}, h('div', { class: 't' }, c.channel_name || c.channel_id), h('div', { class: 'sub' }, c.channel_id)),
+-      h('span', { class: 'badge ' + (ok ? 'ok' : 'bad') }, ok ? '다운로드·편집 허락 있음' : '다운로드·편집 허락 없음')),
+-    h('p', {}, '링크: ', c.channel_url ? link(c.channel_url) : '없음'),
+-    h('p', {}, `허락일: ${c.permitted_at || '미입력'} · 범위: ${c.scope === 'listed' ? `영상 ${c.video_ids?.length ?? 0}개만` : '채널 전체'} · 다운로드·편집 허락: ${c.download_edit_permitted ? '예' : '아니오'}`),
+-    c.credit_text ? h('p', {}, `출처 문구: ${c.credit_text}`) : null);
+-}
+-
+ // ── 작업 목록 ───────────────────────────────────────────
+ async function renderJobs() {
+   const projects = (await api('/api/projects')).filter((p) => p.project_state !== 'uploaded');
+@@ -118,7 +67,7 @@ async function fillCard(card, id) {
+   const parts = [];
+ 
+   parts.push(h('div', { class: 'head' },
+-    h('div', {}, h('div', { class: 't' }, st.project_id), h('div', { class: 'sub' }, [st.url, st.creator_id && `원작자 ${st.creator_id}`].filter(Boolean).join(' · '))),
++    h('div', {}, h('div', { class: 't' }, st.project_id), h('div', { class: 'sub' }, st.url ?? '')),
+     h('span', { class: `state st-${state}` }, d.running && state !== 'running' ? '작업 중' : stateLabel(state))));
+ 
+   if (state === 'running' || d.running) parts.push(h('p', { class: 'hint' }, '작업 중입니다. 끝나면 이 화면이 자동으로 바뀝니다.'));
+@@ -170,11 +119,8 @@ function badgesView(d) {
+   if (checks) {
+     const ratio = Math.round((checks.ratio ?? 0) * 100);
+     b.append(h('span', { class: 'badge ' + (ratio >= 30 ? 'ok' : 'warn') }, `해설 비중 ${ratio}%`));
+-    const permBlocks = (checks.blocks ?? []).filter((x) => /허락|원작자|채널|범위/.test(x));
+-    b.append(h('span', { class: 'badge ' + (permBlocks.length ? 'bad' : 'ok') }, permBlocks.length ? '허락 확인 필요' : '허락 확인됨'));
+     for (const w of checks.warnings ?? []) b.append(h('span', { class: 'badge warn' }, `주의: ${w}`));
+-    for (const x of (checks.blocks ?? []).filter((x) => !permBlocks.includes(x))) b.append(h('span', { class: 'badge bad' }, x));
+-    for (const x of permBlocks) b.append(h('span', { class: 'badge bad' }, x));
++    for (const x of checks.blocks ?? []) b.append(h('span', { class: 'badge bad' }, x));
+   }
+   return b;
+ }
+@@ -244,7 +190,7 @@ async function renderUploaded() {
+     const info = await fetch(`/files/${pid(p.project_id)}/09_upload.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+     const url = safeUrl(info?.url);
+     box.append(h('div', { class: 'card' },
+-      h('div', { class: 'head' }, h('div', {}, h('div', { class: 't' }, p.project_id), h('div', { class: 'sub' }, `원작자 ${p.creator_id || '-'}`)), h('span', { class: 'state st-uploaded' }, '업로드됨')),
++      h('div', { class: 'head' }, h('div', {}, h('div', { class: 't' }, p.project_id), h('div', { class: 'sub' }, p.url ?? '')), h('span', { class: 'state st-uploaded' }, '업로드됨')),
+       h('p', {}, '유튜브 링크: ', url ? link(url) : '아직 없음'),
+       p.video ? h('video', { class: 'final', src: p.video, poster: p.poster ?? null, controls: true, preload: 'metadata' }) : null));
+   }
+@@ -255,15 +201,14 @@ async function renderUploaded() {
+ async function show() {
+   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.view === view));
+   try {
+-    if (view === 'creators') await renderCreators();
+-    else if (view === 'uploaded') await renderUploaded();
++    if (view === 'uploaded') await renderUploaded();
+     else await renderJobs();
+   } catch (e) { main.replaceChildren(h('p', { class: 'note' }, e.message)); }
+ }
+ 
+ document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => { view = t.dataset.view; show(); }));
+ 
+-// 서버가 알려 주면 자동 새로고침 (입력 중인 원작자 폼은 건드리지 않는다)
++// 서버가 알려 주면 자동 새로고침
+ let es;
+ let timer;
+ const dirty = new Set();
+@@ -278,7 +223,6 @@ function connect() {
+       const ids = [...dirty]; dirty.clear();
+       if (view === 'jobs') { for (const id of ids) await refreshCard(id); }
+       else if (view === 'uploaded' && ids.length) await show();
+-      else if (view === 'creators' && m.creators && !main.querySelector('input:focus, textarea:focus')) await show();
+     }, 300);
+   };
+   es.onerror = () => { es.close(); setTimeout(connect, 3000); };
+diff --git a/dashboard/public/index.html b/dashboard/public/index.html
+index a4652ba..55e48b9 100644
+--- a/dashboard/public/index.html
++++ b/dashboard/public/index.html
+@@ -8,9 +8,8 @@
+ </head>
+ <body>
+ <header class="top">
+-  <div class="brand"><span class="logo">♪</span> 쇼츠 컷 <small>허락받은 영상으로 만드는 해설 쇼츠</small></div>
++  <div class="brand"><span class="logo">♪</span> 쇼츠 컷 <small>해설을 붙여 만드는 쇼츠</small></div>
+   <nav class="tabs" role="tablist">
+-    <button data-view="creators" class="tab" role="tab">원작자</button>
+     <button data-view="jobs" class="tab on" role="tab">작업 목록</button>
+     <button data-view="uploaded" class="tab" role="tab">업로드됨</button>
+   </nav>
+diff --git a/dashboard/public/util.js b/dashboard/public/util.js
+index 32c7bde..9680b95 100644
+--- a/dashboard/public/util.js
++++ b/dashboard/public/util.js
+@@ -38,5 +38,3 @@ export const stateLabel = (s) => STATE_LABEL[s] ?? String(s ?? '');
+ /** 초 → m:ss */
+ export const fmtSec = (n) => { const t = Math.max(0, Math.round(Number(n) || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+ 
+-/** 허락일·영상 ID 목록 같은 입력 정리 */
+-export const splitIds = (s) => String(s ?? '').split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+diff --git a/dashboard/server.mjs b/dashboard/server.mjs
+index 8013e36..ac120f6 100644
+--- a/dashboard/server.mjs
++++ b/dashboard/server.mjs
+@@ -1,5 +1,5 @@
+ // 쇼츠 컷 대시보드 — 로컬 전용 (127.0.0.1)
+-// 원작자 허락 기록 관리, 프로젝트 보기, 구간 선택 / 수정 요청 / 해설 줄별 A·B 전환, 업로드 승인
++// 프로젝트 보기, 구간 선택 / 수정 요청 / 해설 줄별 A·B 전환, 업로드 승인
+ import fs from 'node:fs';
+ import path from 'node:path';
+ import http from 'node:http';
+@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
+ import { root, REPO_DIR, projectDir, approvalFile, readJson, writeJsonAtomic } from '../tools/lib/paths.mjs';
+ import { spawnProgram, spawnShell } from '../tools/lib/proc.mjs';
+ import { readStatus, setStage, setProjectState } from '../tools/status.mjs';
+-import { saveCreator, listCreators } from '../tools/creators.mjs';
+ import { autoChecks, canApprove } from '../tools/checks.mjs';
+ import { readHistory, addVideo, markUploaded } from '../tools/history.mjs';
+ import { replanProject, projectedSec, lengthProblem } from '../tools/tts.mjs';
+@@ -161,7 +160,7 @@ function approve(id) {
+   if (busy(id)) return { code: 409, body: { ok: false, error: '이미 처리 중인 작업이 있습니다' } };
+   // 09_upload.json이 있으면 이미 유튜브에 올라간 것 — 두 번 올리지 않는다
+   if (fs.existsSync(uploadFile(id))) return { code: 409, body: { ok: false, error: '이미 업로드됨 — 09_upload.json이 있습니다. 다시 올리려면 유튜브에서 확인한 뒤 이 파일을 직접 정리해 주세요' } };
+-  // 승인 직전에 허락·해설·렌더 검수를 새로 돌려 최신 상태로 판단
++  // 승인 직전에 해설·렌더 검수를 새로 돌려 최신 상태로 판단
+   try { autoChecks(id); } catch (e) { return { code: 409, body: { ok: false, error: `자동 검수 실패: ${errMsg(e)}` } }; }
+   const c = approvable(id);
+   if (!c.ok) return { code: 409, body: { ok: false, error: c.reasons.join(', '), reasons: c.reasons } };
+@@ -378,17 +377,6 @@ export function createDashboardServer() {
+         return;
+       }
+ 
+-      // 원작자
+-      if (req.method === 'GET' && p === '/api/creators') return send(res, 200, listCreators());
+-      if (req.method === 'POST' && p === '/api/creators') {
+-        const body = await readBody(req);
+-        try {
+-          const creator = saveCreator(body);
+-          broadcast({ creators: true });
+-          return send(res, 200, { ok: true, creator });
+-        } catch (e) { return send(res, 400, { ok: false, error: errMsg(e) }); }
+-      }
+-
+       // 프로젝트
+       if (req.method === 'GET' && p === '/api/projects') return send(res, 200, listProjects());
+       if ((m = /^\/api\/projects\/([^/]+)(?:\/(choose|revise|mode|approve))?$/.exec(p))) {
+diff --git a/docs/superpowers/specs/2026-11-25-shorts-cut-design.md b/docs/superpowers/specs/2026-11-25-shorts-cut-design.md
+index aaca204..f2fb458 100644
+--- a/docs/superpowers/specs/2026-11-25-shorts-cut-design.md
++++ b/docs/superpowers/specs/2026-11-25-shorts-cut-design.md
+@@ -129,3 +129,13 @@ Whisper를 CPU로 돌리므로 GPU를 쓰는 것은 공유 Qwen3 TTS 서버뿐
+ - **2026-11-26: 프로그램 옵션 없음.** `source.mjs`는 `--ytdlp`를 받지 않는다. yt-dlp 위치는 `config/source.json`의 `ytdlp`(없으면 `yt-dlp`).
+ - **2026-11-26: 이어가기 권한 모드.** 대시보드는 `claude -p`를 `--permission-mode acceptEdits` 없이 기본 모드로 실행한다. 권한 때문에 멈추면 "이어가기 실패"가 되고 `/cut resume <id>` 안내가 붙는다.
+ - 이 차단들은 Claude Code가 deny 규칙을 지킨다는 전제에 기댄다 [추정]. PC에서 README "PC에서 처음 확인할 것" 4·5번으로 확인한다.
++
++## 10. 2026-11-26 변경 메모 (링크 하나로 승인 대기까지)
++
++설계: `2026-11-26-auto-flow-design.md` (사용자 승인). 이 절이 위 절들과 다르면 이 절을 따른다.
++
++- **2026-11-26 사용자 결정: 원작자 허락 확인 제거.** [원작자] 탭, `creators/`·`tools/creators.mjs`, 허락 관련 승인 차단 3가지(6.1)를 없앤다. 2절 반목표 "허락 기록 없이 올라가는 영상"은 더 이상 막지 않는다 — 저작권 신고 위험은 사용자가 감수한다. 예전 `creators/` 파일은 지우지 않고 읽지 않는다.
++- **2026-11-26 사용자 결정: 구간 자동 선택(방식 A).** `/cut`은 후보 5개를 만든 뒤 1번을 자동으로 골라(`04_choice.json`에 `"auto": true`) 승인 대기까지 멈추지 않는다. 사람이 하는 일은 승인 한 번. [다른 구간 고르기]는 남는다.
++- **2026-11-26 사용자 결정: 차단 기준.** 해설 0줄, 해설 비중 30% 미만, 과거 해설과 유사도 0.5 초과 → 승인 차단(7절 2·3의 "경고"가 "차단"이 됨). 정지 화면 3개 이상은 경고만.
++- 설명란: 원본 링크와 원본 채널(이름·`https://www.youtube.com/channel/<채널ID>`), #Shorts. 원작자 출처 문구는 없어진다(빌더 판단).
++- 승인 없는 자동 업로드는 하지 않는다. 9절의 업로드 차단 장치는 그대로.
+diff --git a/tests/checks.test.mjs b/tests/checks.test.mjs
+index cedc1f7..8be4958 100644
+--- a/tests/checks.test.mjs
++++ b/tests/checks.test.mjs
+@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
+ import fs from 'node:fs';
+ import path from 'node:path';
+ import { tempRoot, makeTestVideo } from './helpers.mjs';
+-import { saveCreator } from '../tools/creators.mjs';
+ import { initStatus, setProjectState, setStage } from '../tools/status.mjs';
+ import { writeJsonAtomic } from '../tools/lib/paths.mjs';
+ import { autoChecks, canApprove, similarity } from '../tools/checks.mjs';
+@@ -13,7 +12,6 @@ const CH = 'UC' + 'a'.repeat(22);
+ 
+ async function setup({ lines = 2, voiceSec = 2, modes = ['A', 'A'] } = {}) {
+   const root = tempRoot();
+-  saveCreator({ channel_id: CH, channel_name: '채널', channel_url: 'u', download_edit_permitted: true, scope: 'all' });
+   const id = 'p1';
+   initStatus(id);
+   setProjectState(id, 'awaiting_approval');
+@@ -42,21 +40,34 @@ test('해설 0줄 차단', async () => {
+   assert.ok(fs.existsSync(path.join(dir, '08_checks.json')));
+ });
+ 
+-test('ratio 낮음은 경고만, 승인 가능', async () => {
++test('ratio 30% 미만은 차단', async () => {
+   const { id } = await setup({ voiceSec: 1 }); // 2s / 10s = 0.2
+   const r = autoChecks(id);
+-  assert.deepEqual(r.blocks, []);
+-  assert.deepEqual(r.warnings, ['해설 비중 낮음 (20%) — 재사용 콘텐츠 위험']);
++  assert.deepEqual(r.blocks, ['해설 비중 낮음 (20%) — 재사용 콘텐츠 위험']);
++  assert.deepEqual(r.warnings, []);
++  const c = canApprove(id);
++  assert.equal(c.ok, false);
++  assert.ok(c.reasons.includes('해설 비중 낮음 (20%) — 재사용 콘텐츠 위험'));
++});
++
++test('ratio 30% 이상이면 비중으로 막지 않음', async () => {
++  const { id } = await setup({ voiceSec: 1.5 }); // 3s / 10s = 0.3
++  assert.deepEqual(autoChecks(id).blocks, []);
+   assert.deepEqual(canApprove(id), { ok: true, reasons: [] });
+ });
+ 
+-test('허락 차단은 checkPermission 결과로만: 다운로드·편집 허락 체크를 끄면 차단', async () => {
+-  const { id } = await setup({ voiceSec: 3 });
++test('렌더가 없으면 비중 차단 없이 렌더 없음만', async () => {
++  const { id, dir } = await setup({ voiceSec: 1 });
++  fs.rmSync(path.join(dir, '07_render', 'final.mp4'));
++  assert.deepEqual(autoChecks(id).blocks, ['렌더 없음']);
++});
++
++test('허락 확인 없음: 원작자 등록이 없고 옛 01_source.json에 permission이 남아 있어도 막지 않음', async () => {
++  const { root, id, dir } = await setup({ voiceSec: 3 });
++  assert.ok(!fs.existsSync(path.join(root, 'creators')));
++  writeJsonAtomic(path.join(dir, '01_source.json'), { url: 'https://youtu.be/v1', video_id: 'v1', channel_id: CH, creator_id: CH, permission: { ok: false, reasons: ['등록되지 않은 원작자'] } });
+   assert.deepEqual(autoChecks(id).blocks, []);
+-  saveCreator({ channel_id: CH, channel_name: '채널', channel_url: 'u', download_edit_permitted: false, scope: 'all' });
+-  const r = autoChecks(id);
+-  assert.deepEqual(r.blocks, ['다운로드·편집 허락 체크 없음']);
+-  assert.ok(canApprove(id).reasons.includes('다운로드·편집 허락 체크 없음'));
++  assert.deepEqual(canApprove(id), { ok: true, reasons: [] });
+ });
+ 
+ test('canApprove 사유', async () => {
+@@ -70,7 +81,7 @@ test('canApprove 사유', async () => {
+   assert.deepEqual(r.reasons, ['승인할 수 없는 상태: running', '검수 통과 안 됨']);
+ });
+ 
+-test('과거 해설 유사·정지 화면 경고, 이력', async () => {
++test('과거 해설 유사는 차단, 정지 화면은 경고, 이력', async () => {
+   const { id, dir } = await setup({ lines: 3, voiceSec: 3, modes: ['B', 'B', 'B'] });
+   writeJsonAtomic(path.join(dir, '..', 'old', '05_commentary.json'), { lines: [{ id: 'a', text: '해설 문장 번호 0 입니다' }, { id: 'b', text: '해설 문장 번호 1 입니다' }, { id: 'c', text: '해설 문장 번호 2 입니다' }] });
+   const e = addVideo('old');
+@@ -78,9 +89,11 @@ test('과거 해설 유사·정지 화면 경고, 이력', async () => {
+   markUploaded('old', 'https://youtu.be/zzz');
+   assert.equal(readHistory().videos[0].url, 'https://youtu.be/zzz');
+   const r = autoChecks(id);
+-  assert.ok(r.warnings.includes('과거 해설과 비슷함'));
+-  assert.ok(r.warnings.includes('정지 화면 많음'));
++  assert.ok(r.blocks.includes('과거 해설과 비슷함'), '과거 해설과 50% 넘게 비슷하면 차단');
++  assert.ok(!r.warnings.includes('과거 해설과 비슷함'));
++  assert.deepEqual(r.warnings, ['정지 화면 많음'], '정지 화면은 경고만');
+   assert.ok(r.max_similarity > 0.5);
++  assert.ok(canApprove(id).reasons.includes('과거 해설과 비슷함'));
+ });
+ 
+ test('수정 요청으로 단계가 되돌려졌으면 예전 08_review.json pass가 남아 있어도 승인 불가', async () => {
+diff --git a/tests/company.test.mjs b/tests/company.test.mjs
+index e771d87..cfb74ce 100644
+--- a/tests/company.test.mjs
++++ b/tests/company.test.mjs
+@@ -67,7 +67,7 @@ test('cut 스킬: 시작·대기·이어가기·대시보드 실행 진입점',
+   assert.equal(front(t).name, 'cut');
+   for (const s of [
+     'waiting_choice', 'awaiting_approval', 'resume', '이어서 진행해', '04_choice.json', 'revision.json', 'rewrite_count',
+-    'needs_rewrite', '해설을 직접 줄이거나 B로 바꿔 주세요', '대시보드 [원작자]', 'status.mjs next', 'status.mjs init',
++    'needs_rewrite', '해설을 직접 줄이거나 B로 바꿔 주세요', '"index": 1', '다른 구간 고르기', 'status.mjs next', 'status.mjs init',
+     'status.mjs newid', 'upload_failed', 'source.mjs', 'transcribe.mjs', 'tts.mjs', 'render.mjs', 'checks.mjs check', 'return_to', '최종 판단은 유튜브',
+     'translator', 'clip-picker', 'commentator', 'reviewer', 'packager',
+   ]) assert.ok(t.includes(s), s);
+@@ -143,12 +143,28 @@ test('settings: 지침에 나오는 도구는 모두 허용 목록에 있고, 
+   assert.deepEqual([...used].sort(), [...ALLOWED_TOOLS].sort());
+ });
+ 
+-test('허락 증거 파일 기능은 없다: 지침·CLI·대시보드 화면에 증거 파일 안내가 없다', () => {
+-  for (const f of [...DOCS, 'tools/creators.mjs', 'dashboard/public/app.js', 'dashboard/server.mjs']) {
+-    assert.doesNotMatch(R(f), /증거 파일|add-evidence|addEvidence|\/evidence/, f);
++test('원작자 허락 기능은 없다 (2026-11-26 사용자 결정): creators.mjs 없음, 지침·대시보드에 원작자 등록·허락 확인 안내 없음', () => {
++  assert.ok(!exists('tools/creators.mjs'));
++  for (const f of [...DOCS, 'dashboard/public/app.js', 'dashboard/public/index.html', 'dashboard/server.mjs']) {
++    assert.doesNotMatch(R(f), /증거 파일|add-evidence|addEvidence|\/evidence|\/api\/creators|\[원작자\]|허락 기록|허락 확인|creators\.mjs/, f);
+   }
+ });
+ 
++test('cut 스킬: 후보를 만든 뒤 1번을 자동으로 골라 사람 선택 없이 이어 간다', () => {
++  const t = R(SKILL);
++  const a = t.slice(t.indexOf('## A.'), t.indexOf('## B.'));
++  assert.match(a, /04_choice\.json/);
++  assert.match(a, /"index": 1/);
++  assert.doesNotMatch(a, /status\.mjs project <id> waiting_choice/, 'A에서 구간 선택 대기로 멈추지 않음');
++});
++
++test('reviewer·cut: 해설 비중 낮음·과거 해설과 비슷함은 차단이고 해설부터 다시', () => {
++  const r = R('.claude/agents/04-reviewer.md');
++  for (const s of ['해설 비중 낮음', '과거 해설과 비슷함', 'return_to: "commentary"']) assert.ok(r.includes(s), s);
++  const t = R(SKILL);
++  assert.ok(t.includes('승인을 막는다'));
++});
++
+ test('지침은 status.json·09_upload.json·승인 기록을 직접 쓰라고 하지 않고, 업로드 상태로 바꾸라고 하지 않는다', () => {
+   for (const d of DOCS) {
+     const t = R(d);
+diff --git a/tests/creators.test.mjs b/tests/creators.test.mjs
+deleted file mode 100644
+index a038816..0000000
+--- a/tests/creators.test.mjs
++++ /dev/null
+@@ -1,72 +0,0 @@
+-import { test } from 'node:test';
+-import assert from 'node:assert/strict';
+-import fs from 'node:fs';
+-import path from 'node:path';
+-import { tempRoot } from './helpers.mjs';
+-import { saveCreator, getCreator, listCreators, checkPermission } from '../tools/creators.mjs';
+-
+-const CH = 'UC' + 'a'.repeat(22);
+-const base = (o = {}) => ({
+-  channel_id: CH, channel_name: '채널', channel_url: 'https://youtube.com/channel/' + CH,
+-  permitted_at: '2026-11-25', scope: 'all', video_ids: [], download_edit_permitted: true,
+-  credit_text: '원작자: 채널', ...o,
+-});
+-
+-test('미등록 원작자', () => {
+-  const r = checkPermission(null, { channel_id: CH, video_id: 'v1' });
+-  assert.equal(r.ok, false);
+-  assert.deepEqual(r.reasons, ['등록되지 않은 원작자']);
+-});
+-test('채널 불일치', () => {
+-  const r = checkPermission(base(), { channel_id: 'UC' + 'b'.repeat(22), video_id: 'v1' });
+-  assert.ok(r.reasons.includes('영상 채널이 원작자 채널과 다름'));
+-});
+-test('증거 파일 기능 없음: evidence가 비어 있어도 다른 조건이 맞으면 통과', () => {
+-  assert.deepEqual(checkPermission(base({ evidence: [] }), { channel_id: CH, video_id: 'v1' }), { ok: true, reasons: [] });
+-});
+-test('다운로드·편집 허락 없음', () => {
+-  const r = checkPermission(base({ download_edit_permitted: false }), { channel_id: CH, video_id: 'v1' });
+-  assert.deepEqual(r.reasons, ['다운로드·편집 허락 체크 없음']);
+-});
+-test('listed 범위 밖', () => {
+-  const c = base({ scope: 'listed', video_ids: ['v1'] });
+-  assert.deepEqual(checkPermission(c, { channel_id: CH, video_id: 'v2' }).reasons, ['허락 범위 밖 영상']);
+-  assert.deepEqual(checkPermission(c, { channel_id: CH, video_id: 'v1' }), { ok: true, reasons: [] });
+-});
+-test('모두 충족 / 여러 문제', () => {
+-  assert.deepEqual(checkPermission(base(), { channel_id: CH, video_id: 'x' }), { ok: true, reasons: [] });
+-  const r = checkPermission(base({ download_edit_permitted: false }), { channel_id: 'UC' + 'b'.repeat(22), video_id: 'x' });
+-  assert.equal(r.ok, false);
+-  assert.equal(r.reasons.length, 2);
+-});
+-test('저장·조회·목록 (evidence는 저장하지 않음)', () => {
+-  tempRoot();
+-  assert.equal(getCreator(CH), null);
+-  assert.deepEqual(listCreators(), []);
+-  const c = saveCreator(base({ evidence: ['evidence/a.png'] }));
+-  assert.ok(!('evidence' in c));
+-  assert.ok(!('evidence' in getCreator(CH)));
+-  assert.equal(listCreators().length, 1);
+-});
+-test('예전 creator.json(evidence 필드 있음)도 읽고 허락 확인에 쓴다', () => {
+-  const dir = tempRoot();
+-  const f = path.join(dir, 'creators', CH, 'creator.json');
+-  fs.mkdirSync(path.dirname(f), { recursive: true });
+-  fs.writeFileSync(f, JSON.stringify(base({ evidence: ['evidence/old.png'] })));
+-  const c = getCreator(CH);
+-  assert.equal(c.channel_id, CH);
+-  assert.ok(!('evidence' in c), '읽을 때 evidence는 버림');
+-  assert.ok(!('evidence' in listCreators()[0]));
+-  assert.deepEqual(checkPermission(c, { channel_id: CH, video_id: 'v1' }), { ok: true, reasons: [] });
+-  assert.equal(listCreators().length, 1);
+-  assert.ok(!('evidence' in saveCreator(c)), '다시 저장하면 evidence는 빠짐');
+-});
+-test('addEvidence는 더 이상 없다', async () => {
+-  const m = await import('../tools/creators.mjs');
+-  assert.equal(m.addEvidence, undefined);
+-});
+-test('잘못된 채널 ID', () => {
+-  tempRoot();
+-  assert.throws(() => saveCreator(base({ channel_id: '../evil' })), /채널 ID/);
+-  assert.throws(() => getCreator('a/b'), /채널 ID/);
+-});
+diff --git a/tests/dashboard.test.mjs b/tests/dashboard.test.mjs
+index 7bdb4ac..f8e3b08 100644
+--- a/tests/dashboard.test.mjs
++++ b/tests/dashboard.test.mjs
+@@ -1,6 +1,7 @@
+ import { test, before, after } from 'node:test';
+ import assert from 'node:assert/strict';
+ import fs from 'node:fs';
++import crypto from 'node:crypto';
+ import path from 'node:path';
+ import http from 'node:http';
+ import { fileURLToPath } from 'node:url';
+@@ -9,7 +10,7 @@ import { tempRoot, makeTestVideo } from './helpers.mjs';
+ const FAKE = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
+ const FAKE_UP = fileURLToPath(new URL('./fixtures/fake-upload.mjs', import.meta.url));
+ const CH = 'UC' + 'c'.repeat(22);
+-let root, server, base, mark, upmark, st, runner, creators;
++let root, server, base, mark, upmark, st, runner;
+ const H = { 'X-Shorts': '1' };
+ const JH = { ...H, 'Content-Type': 'application/json' };
+ const pdir = (id) => path.join(root, 'projects', id);
+@@ -24,12 +25,14 @@ const waitFor = async (fn, ms = 10000) => {
+ };
+ const waitIdle = async () => assert.ok(await waitFor(() => !runner.isRunning()), '이어가기가 끝나야 함');
+ 
++/** 프로젝트마다 다른 해설 문장 (과거 해설과 비슷함 차단에 걸리지 않게) */
++const uniqText = (id) => [...crypto.createHash('sha256').update(id).digest('hex').slice(0, 16)].map((c) => '가나다라마바사아자차카타파하거너'[parseInt(c, 16)]).join('');
+ function makeProject(id, state, { line = {}, duration = 2.5 } = {}) {
+   st.initStatus(id, { url: 'https://youtu.be/abcdefghijk', creatorId: CH });
+   wj(path.join(pdir(id), '01_source.json'), { url: 'https://youtu.be/abcdefghijk', video_id: 'abcdefghijk', channel_id: CH, file: '01_source/none.mp4' });
+   wj(path.join(pdir(id), '04_candidates.json'), { candidates: [1, 2, 3].map((i) => ({ index: i, start: i * 10, end: i * 10 + 40, title: `후보${i}`, why: '', hook: '' })) });
+-  wj(path.join(pdir(id), '05_commentary.json'), { clip: { start: 10, end: 50 }, lines: [{ id: 'l1', text: '첫 해설입니다', onscreen_text: '', at: 1, gap: { start: 1, end: 3 }, required: false, mode: 'auto', rewrite_count: 2, ...line }] });
+-  wj(path.join(pdir(id), '06_voice', 'voice.json'), { engine: 'mock', durations: { l1: duration }, plan: { lines: [], needs_rewrite: [] } });
++  wj(path.join(pdir(id), '05_commentary.json'), { clip: { start: 10, end: 50 }, lines: [{ id: 'l1', text: uniqText(id), onscreen_text: '', at: 1, gap: { start: 1, end: 3 }, required: false, mode: 'auto', rewrite_count: 2, ...line }] });
++  wj(path.join(pdir(id), '06_voice', 'voice.json'), { engine: 'mock', durations: { l1: duration }, plan: { lines: [{ id: 'l1', mode: 'A', freeze_sec: 0, status: 'ok' }], needs_rewrite: [] } }); // 해설 비중 = duration ÷ 영상 길이
+   if (state !== 'running') st.setProjectState(id, state);
+ }
+ /** 승인 직전처럼 렌더·검수·제목 단계를 done으로 */
+@@ -47,7 +50,6 @@ before(async () => {
+   process.env.NONCEMARK = path.join(root, 'nonce-mark.json');
+   process.env.SHORTS_RENDER_PRESET = 'ultrafast';
+   st = await import('../tools/status.mjs');
+-  creators = await import('../tools/creators.mjs');
+   runner = await import('../dashboard/runner.mjs');
+   makeProject('choice1', 'waiting_choice');
+   makeProject('ready0', 'awaiting_approval');
+@@ -186,31 +188,14 @@ test('mode B → 대시보드에서 바로 렌더, 실패하면 failed + 이유,
+   assert.ok(await waitFor(() => !fs.existsSync(path.join(pdir('mode3'), '07_render', 'rerender.pending'))));
+ });
+ 
+-test('다운로드·편집 허락 체크 없는 프로젝트 approve → 409, 이유 표시', async () => {
+-  creators.saveCreator({ channel_id: CH, channel_name: '원작', download_edit_permitted: false });
++test('원작자 기능 없음: /api/creators는 404, 원작자 등록 없이도 승인 대상 판단', async () => {
++  assert.equal((await fetch(`${base}/api/creators`)).status, 404);
++  assert.equal((await post('/api/creators', { channel_id: 'UC' + 'd'.repeat(22), channel_name: '새 원작자' })).status, 404);
++  assert.ok(!fs.existsSync(path.join(root, 'creators')));
++  // 다음 승인 테스트들이 쓰는 프로젝트 (원작자 등록 없음)
+   makeProject('ready1', 'awaiting_approval');
+   finishStages('ready1');
+   wj(path.join(pdir('ready1'), '08_review.json'), { verdict: 'pass' });
+-  const r = await post('/api/projects/ready1/approve');
+-  assert.equal(r.status, 409);
+-  assert.ok((await r.json()).error.includes('다운로드·편집 허락 체크 없음'));
+-  assert.ok(!fs.existsSync(upmark));
+-  creators.saveCreator({ channel_id: CH, channel_name: '원작', download_edit_permitted: true }); // 다음 테스트를 위해 되돌림
+-});
+-
+-test('증거 업로드 경로는 없다 (404), 원작자 목록에 evidence 없음', async () => {
+-  const r = await fetch(`${base}/api/creators/${CH}/evidence?name=a.png`, { method: 'POST', headers: H, body: Buffer.from('x') });
+-  assert.equal(r.status, 404);
+-  assert.ok(!fs.existsSync(path.join(root, 'creators', CH, 'evidence')));
+-  const list = await (await fetch(`${base}/api/creators`)).json();
+-  assert.ok(!('evidence' in list.find((c) => c.channel_id === CH)));
+-});
+-
+-test('원작자 등록 POST /api/creators', async () => {
+-  const r = await post('/api/creators', { channel_id: 'UC' + 'd'.repeat(22), channel_name: '새 원작자', download_edit_permitted: true });
+-  assert.equal(r.status, 200);
+-  assert.equal((await r.json()).creator.channel_name, '새 원작자');
+-  assert.equal((await post('/api/creators', { channel_id: '../evil' })).status, 400);
+ });
+ 
+ test('approve → 업로드 명령 1번, uploaded, 두 번째 approve 거절', async () => {
+@@ -279,9 +264,9 @@ test('다시 렌더 표시 파일이 있으면 approve → 409, 상세 can_appro
+   assert.equal(st.readStatus('rr1').project_state, 'awaiting_approval');
+ });
+ 
+-test('자동 검수가 실패하면(01_source.json 손상) approve → 409 자동 검수 실패', async () => {
++test('자동 검수가 실패하면(05_commentary.json 손상) approve → 409 자동 검수 실패', async () => {
+   await approvableProject('bad2');
+-  fs.writeFileSync(path.join(pdir('bad2'), '01_source.json'), '{ 깨진 json');
++  fs.writeFileSync(path.join(pdir('bad2'), '05_commentary.json'), '{ 깨진 json');
+   const r = await post('/api/projects/bad2/approve');
+   assert.equal(r.status, 409);
+   assert.match((await r.json()).error, /^자동 검수 실패: /);
+diff --git a/tests/e2e.test.mjs b/tests/e2e.test.mjs
+index 161bdc0..6dd24f4 100644
+--- a/tests/e2e.test.mjs
++++ b/tests/e2e.test.mjs
+@@ -54,9 +54,8 @@ before(async () => {
+ });
+ after(() => { server.closeAllConnections(); server.close(); });
+ 
+-test('원작자 등록 → source … metadata 까지 도구만으로 실행 → awaiting_approval', async () => {
+-  tool('creators.mjs', 'save', path.join(FIX, 'creator.json'));
+-
++test('원작자 등록 없이 source … metadata 까지 도구만으로 실행 → awaiting_approval', async () => {
++  assert.ok(!fs.existsSync(path.join(root, 'creators')));
+   assert.equal(tool('status.mjs', 'newid', URL_).video_id, 'dQw4w9WgXcQ');
+   tool('status.mjs', 'init', ID, '--url', URL_);
+   wj(path.join(root, 'config', 'source.json'), { ytdlp: `node ${path.join(FIX, 'fake-ytdlp-long.mjs')}` });
+@@ -88,13 +87,14 @@ test('원작자 등록 → source … metadata 까지 도구만으로 실행 →
+   assert.equal(can.ok, true, JSON.stringify(can));
+ });
+ 
+-test('다운로드·편집 허락 체크를 끄면 approve → 409 (업로드 안 함)', async () => {
+-  const f = path.join(root, 'creators', CH, 'creator.json');
++test('해설 비중이 30% 미만이면 approve → 409 (업로드 안 함)', async () => {
++  const f = path.join(pdir(), '06_voice', 'voice.json');
+   const keep = fs.readFileSync(f);
+-  wj(f, { ...rj(f), download_edit_permitted: false });
++  const v = rj(f);
++  wj(f, { ...v, durations: Object.fromEntries(Object.keys(v.durations ?? {}).map((k) => [k, 0.1])) });
+   const r = await fetch(`${base}/api/projects/${ID}/approve`, { method: 'POST', headers: H });
+   assert.equal(r.status, 409);
+-  assert.ok((await r.json()).error.includes('다운로드·편집 허락 체크 없음'));
++  assert.match((await r.json()).error, /해설 비중 낮음/);
+   assert.ok(!fs.existsSync(process.env.UPMARK));
+   assert.equal(st.readStatus(ID).project_state, 'awaiting_approval');
+   fs.writeFileSync(f, keep);
+diff --git a/tests/fixtures/e2e/commentary.json b/tests/fixtures/e2e/commentary.json
+index 82b1663..af2eb74 100644
+--- a/tests/fixtures/e2e/commentary.json
++++ b/tests/fixtures/e2e/commentary.json
+@@ -1,4 +1,7 @@
+ { "clip": { "start": 0, "end": 40 }, "lines": [
+   { "id": "c1", "text": "이 곡은 소나타입니다", "onscreen_text": "소나타", "at": 3.3, "gap": { "start": 3.2, "end": 5.0 }, "required": false, "mode": "auto", "rewrite_count": 0 },
+-  { "id": "c2", "text": "다음 장면을 보세요", "onscreen_text": "", "at": 10, "gap": { "start": 9.0, "end": 14.0 }, "required": false, "mode": "auto", "rewrite_count": 0 }
++  { "id": "c2", "text": "다음 장면을 잘 보세요 손이 빨라집니다", "onscreen_text": "", "at": 10, "gap": { "start": 9.0, "end": 14.0 }, "required": false, "mode": "auto", "rewrite_count": 0 },
++  { "id": "c3", "text": "여기서부터 왼손이 주제를 이어 받습니다", "onscreen_text": "왼손 주제", "at": 16, "gap": { "start": 15.0, "end": 21.0 }, "required": false, "mode": "auto", "rewrite_count": 0 },
++  { "id": "c4", "text": "박자가 살짝 느려지는 부분을 들어 보세요", "onscreen_text": "", "at": 23, "gap": { "start": 22.0, "end": 28.0 }, "required": false, "mode": "auto", "rewrite_count": 0 },
++  { "id": "c5", "text": "마지막 화음까지 숨을 고르고 마무리합니다", "onscreen_text": "마무리", "at": 30, "gap": { "start": 29.0, "end": 35.0 }, "required": false, "mode": "auto", "rewrite_count": 0 }
+ ] }
+diff --git a/tests/fixtures/e2e/creator.json b/tests/fixtures/e2e/creator.json
+deleted file mode 100644
+index 1542eab..0000000
+--- a/tests/fixtures/e2e/creator.json
++++ /dev/null
+@@ -1,2 +0,0 @@
+-{ "channel_id": "UCaaaaaaaaaaaaaaaaaaaaaa", "channel_name": "테스트 채널", "channel_url": "https://youtube.com/channel/UCaaaaaaaaaaaaaaaaaaaaaa",
+-  "permitted_at": "2026-11-25", "scope": "all", "video_ids": [], "download_edit_permitted": true, "credit_text": "원작자: 테스트 채널" }
+diff --git a/tests/metadata.test.mjs b/tests/metadata.test.mjs
+index 9216536..5bb1f40 100644
+--- a/tests/metadata.test.mjs
++++ b/tests/metadata.test.mjs
+@@ -2,21 +2,26 @@ import { test } from 'node:test';
+ import assert from 'node:assert/strict';
+ import { buildDescription } from '../tools/metadata.mjs';
+ 
+-const creator = { channel_name: '채널', channel_url: 'https://youtube.com/channel/UCx', credit_text: '허락받고 사용했습니다' };
+-const source = { url: 'https://youtu.be/abc' };
++const source = { url: 'https://youtu.be/abc', channel_id: 'UCx', channel_name: '채널', channel_url: 'https://www.youtube.com/channel/UCx' };
+ 
+-test('출처 줄 추가', () => {
+-  const d = buildDescription({ description: '본문' }, creator, source);
+-  assert.equal(d, '본문\n\n원본: https://youtu.be/abc\n원작자: 채널 https://youtube.com/channel/UCx\n허락받고 사용했습니다\n#Shorts');
++test('출처 줄 추가: 원본 링크, 원본 채널, #Shorts', () => {
++  const d = buildDescription({ description: '본문' }, source);
++  assert.equal(d, '본문\n\n원본: https://youtu.be/abc\n원본 채널: 채널 https://www.youtube.com/channel/UCx\n#Shorts');
+ });
+ test('두 번 적용해도 한 번만', () => {
+-  const once = buildDescription({ description: '본문' }, creator, source);
+-  const twice = buildDescription({ description: once }, creator, source);
++  const once = buildDescription({ description: '본문' }, source);
++  const twice = buildDescription({ description: once }, source);
+   assert.equal(twice, once);
+   assert.equal(twice.split('원본:').length, 2);
+ });
+-test('credit_text 없으면 생략', () => {
+-  const d = buildDescription({ description: '본문' }, { ...creator, credit_text: '' }, source);
+-  assert.ok(!d.includes('허락받고'));
+-  assert.ok(d.endsWith('#Shorts'));
++test('옛 01_source.json(channel_url 없음)은 channel_id로 채널 주소를 만든다', () => {
++  const d = buildDescription({ description: '본문' }, { url: 'https://youtu.be/abc', channel_id: 'UCx', channel_name: '채널' });
++  assert.ok(d.includes('원본 채널: 채널 https://www.youtube.com/channel/UCx'));
++});
++test('채널 정보가 없으면 원본 채널 줄을 넣지 않는다', () => {
++  const d = buildDescription({ description: '본문' }, { url: 'https://youtu.be/abc' });
++  assert.equal(d, '본문\n\n원본: https://youtu.be/abc\n#Shorts');
++});
++test('허락 문구(credit_text)는 더 이상 넣지 않는다', () => {
++  assert.ok(!buildDescription({ description: '본문' }, source).includes('원작자'));
+ });
+diff --git a/tests/source.test.mjs b/tests/source.test.mjs
+index 8f0a0a8..9a5b3e0 100644
+--- a/tests/source.test.mjs
++++ b/tests/source.test.mjs
+@@ -5,7 +5,6 @@ import path from 'node:path';
+ import { tempRoot } from './helpers.mjs';
+ import { parseVideoId, fetchInfo, prepareSource } from '../tools/source.mjs';
+ import { initStatus, readStatus } from '../tools/status.mjs';
+-import { saveCreator } from '../tools/creators.mjs';
+ 
+ const FAKE = 'node tests/fixtures/fake-ytdlp.mjs';
+ const CH = 'UCaaaaaaaaaaaaaaaaaaaaaa';
+@@ -24,24 +23,17 @@ test('fetchInfo', async () => {
+   const info = await fetchInfo(URL, { ytdlp: FAKE });
+   assert.deepEqual(info, { video_id: 'dQw4w9WgXcQ', title: '테스트 영상', channel_id: CH, channel_name: '테스트 채널', duration: 10 });
+ });
+-test('미등록 채널은 실패하고 다운로드하지 않는다', async () => {
+-  const root = tempRoot();
+-  initStatus('p1', { url: URL });
+-  await assert.rejects(prepareSource('p1', URL, { ytdlp: FAKE }), /등록되지 않은 원작자/);
+-  const st = readStatus('p1').stages.source;
+-  assert.equal(st.state, 'failed');
+-  assert.match(st.note, /등록되지 않은 원작자/);
+-  assert.ok(!fs.existsSync(path.join(root, 'projects/p1/source/original.mp4')));
+-});
+-test('등록 + 허락 OK면 다운로드', async () => {
++test('원작자 등록 없이 다운로드한다 (허락 확인 없음)', async () => {
+   const root = tempRoot();
+   initStatus('p2', { url: URL });
+-  saveCreator({ channel_id: CH, channel_name: '테스트 채널', permitted_at: '2026-11-25', scope: 'all', download_edit_permitted: true });
++  assert.ok(!fs.existsSync(path.join(root, 'creators')));
+   const src = await prepareSource('p2', URL, { ytdlp: FAKE });
+-  assert.equal(src.permission.ok, true);
+   const j = JSON.parse(fs.readFileSync(path.join(root, 'projects/p2/01_source.json'), 'utf8'));
+-  assert.equal(j.permission.ok, true);
+-  assert.equal(j.creator_id, CH);
++  assert.ok(!('permission' in j));
++  assert.ok(!('creator_id' in j));
++  assert.equal(j.channel_id, CH);
++  assert.equal(j.channel_url, `https://www.youtube.com/channel/${CH}`);
++  assert.equal(src.channel_name, '테스트 채널');
+   assert.equal(j.file, 'source/original.mp4');
+   assert.ok(fs.statSync(path.join(root, 'projects/p2/source/original.mp4')).size > 0);
+   assert.equal(readStatus('p2').stages.source.state, 'done');
+@@ -76,7 +68,6 @@ test('yt-dlp 프로그램은 config/source.json에서 (없으면 yt-dlp)', async
+   fs.mkdirSync(path.join(root, 'config'), { recursive: true });
+   fs.writeFileSync(path.join(root, 'config', 'source.json'), JSON.stringify({ ytdlp: FAKE }));
+   assert.equal(ytdlpCommand(), FAKE);
+-  saveCreator({ channel_id: CH, channel_name: '테스트 채널', download_edit_permitted: true });
+   const src = await prepareSource('p4', URL); // 옵션 없이 config의 프로그램을 쓴다
+   assert.equal(src.video_id, 'dQw4w9WgXcQ');
+ });
+diff --git a/tests/upload.test.mjs b/tests/upload.test.mjs
+index b5cf54c..4536301 100644
+--- a/tests/upload.test.mjs
++++ b/tests/upload.test.mjs
+@@ -3,26 +3,25 @@ import assert from 'node:assert/strict';
+ import { buildYoutubeRequest } from '../tools/upload-youtube.mjs';
+ 
+ const meta = { title: '제목', description: '설명 본문', tags: ['a'], lang: 'ko' };
+-const creator = { channel_name: '원작채널', channel_url: 'https://youtube.com/@x', credit_text: '허락받아 사용' };
+-const source = { url: 'https://youtube.com/watch?v=abc', channel_id: 'UCx' };
++const source = { url: 'https://youtube.com/watch?v=abc', channel_id: 'UCx', channel_name: '원작채널' };
+ 
+-test('description includes source link, creator, and exactly one #Shorts', () => {
+-  const r = buildYoutubeRequest(meta, { youtube: {} }, creator, source);
++test('description includes source link, source channel, and exactly one #Shorts', () => {
++  const r = buildYoutubeRequest(meta, { youtube: {} }, source);
+   assert.match(r.snippet.description, /원본: https:\/\/youtube\.com\/watch\?v=abc/);
+-  assert.match(r.snippet.description, /원작자: 원작채널/);
++  assert.match(r.snippet.description, /원본 채널: 원작채널 https:\/\/www\.youtube\.com\/channel\/UCx/);
+   assert.equal((r.snippet.description.match(/#Shorts/g) ?? []).length, 1);
+ });
+ 
+ test('privacy defaults to private, category 24, kids false', () => {
+-  const r = buildYoutubeRequest(meta, {}, creator, source);
++  const r = buildYoutubeRequest(meta, {}, source);
+   assert.equal(r.status.privacyStatus, 'private');
+   assert.equal(r.status.selfDeclaredMadeForKids, false);
+   assert.equal(r.snippet.categoryId, '24');
+   assert.equal(r.snippet.defaultLanguage, 'ko');
+ });
+ 
+-test('config overrides apply; null creator still works; #Shorts not doubled', () => {
+-  const r = buildYoutubeRequest({ ...meta, description: '본문\n#Shorts' }, { youtube: { privacy: 'unlisted', category_id: '22' } }, null, source);
++test('config overrides apply; #Shorts not doubled', () => {
++  const r = buildYoutubeRequest({ ...meta, description: '본문\n#Shorts' }, { youtube: { privacy: 'unlisted', category_id: '22' } }, source);
+   assert.equal(r.status.privacyStatus, 'unlisted');
+   assert.equal(r.snippet.categoryId, '22');
+   assert.equal((r.snippet.description.match(/#Shorts/g) ?? []).length, 1);
+diff --git a/tools/checks.mjs b/tools/checks.mjs
+index 99a1213..0845cf3 100644
+--- a/tools/checks.mjs
++++ b/tools/checks.mjs
+@@ -1,8 +1,8 @@
+-// 자동 검수: 허락·해설·렌더 차단, 해설 비중·반복·정지 화면 경고
++// 자동 검수: 해설 없음·해설 비중 30% 미만·과거 해설과 비슷함·mock·렌더 없음은 차단, 정지 화면 많음은 경고
++// (2026-11-26 사용자 결정: 원작자 허락 확인은 하지 않는다)
+ import fs from 'node:fs';
+ import path from 'node:path';
+ import { projectDir, readJson, writeJsonAtomic, cliMain } from './lib/paths.mjs';
+-import { getCreator, checkPermission } from './creators.mjs';
+ import { commentaryRatio } from './fit.mjs';
+ import { readStatus } from './status.mjs';
+ import { readHistory } from './history.mjs';
+@@ -32,15 +32,9 @@ const rj = (id, f) => {
+ export function autoChecks(id) {
+   const blocks = [];
+   const warnings = [];
+-  const source = rj(id, '01_source.json');
+   const commentary = rj(id, '05_commentary.json');
+   const voice = rj(id, '06_voice/voice.json');
+ 
+-  // 허락: creators/에서 다시 읽어 checkPermission으로만 판단한다
+-  const creator = source ? getCreator(source.channel_id) : null;
+-  const perm = checkPermission(creator, { channel_id: source?.channel_id, video_id: source?.video_id });
+-  if (!perm.ok) blocks.push(...perm.reasons);
+-
+   const lines = commentary?.lines ?? [];
+   if (lines.length === 0) blocks.push('해설 필수');
+ 
+@@ -58,7 +52,7 @@ export function autoChecks(id) {
+   let ratio = 0;
+   if (voice?.plan && finalSec > 0) ratio = commentaryRatio(voice.plan, voice.durations ?? {}, finalSec);
+   if (lines.length > 0 && finalSec > 0 && ratio < 0.30) {
+-    warnings.push(`해설 비중 낮음 (${Math.round(ratio * 100)}%) — 재사용 콘텐츠 위험`);
++    blocks.push(`해설 비중 낮음 (${Math.round(ratio * 100)}%) — 재사용 콘텐츠 위험`);
+   }
+ 
+   const text = lines.map((l) => l.text).join(' ');
+@@ -68,7 +62,7 @@ export function autoChecks(id) {
+     for (const v of past) maxSim = Math.max(maxSim, similarity(text, v.commentary_text));
+   }
+   maxSim = Math.round(maxSim * 1000) / 1000;
+-  if (maxSim > 0.5) warnings.push('과거 해설과 비슷함');
++  if (maxSim > 0.5) blocks.push('과거 해설과 비슷함');
+ 
+   const freezes = (voice?.plan?.lines ?? []).filter((l) => l.mode === 'B').length;
+   if (freezes >= 3) warnings.push('정지 화면 많음');
+diff --git a/tools/creators.mjs b/tools/creators.mjs
+deleted file mode 100644
+index 298301b..0000000
+--- a/tools/creators.mjs
++++ /dev/null
+@@ -1,64 +0,0 @@
+-import fs from 'node:fs';
+-import path from 'node:path';
+-import { root, readJson, writeJsonAtomic, cliMain } from './lib/paths.mjs';
+-
+-const creatorsDir = () => path.join(root(), 'creators');
+-
+-function creatorDir(channelId) {
+-  if (typeof channelId !== 'string' || !/^[\w\-]+$/.test(channelId)) throw new Error(`잘못된 채널 ID: ${channelId}`);
+-  return path.join(creatorsDir(), channelId);
+-}
+-const creatorFile = (id) => path.join(creatorDir(id), 'creator.json');
+-
+-export function saveCreator(data) {
+-  // 예전 creator.json의 evidence 필드는 무시한다 (2026-11-26 사용자 결정으로 기능 제거)
+-  const creator = {
+-    channel_id: data.channel_id,
+-    channel_name: data.channel_name ?? '',
+-    channel_url: data.channel_url ?? '',
+-    permitted_at: data.permitted_at ?? '',
+-    scope: data.scope === 'listed' ? 'listed' : 'all',
+-    video_ids: Array.isArray(data.video_ids) ? data.video_ids : [],
+-    download_edit_permitted: data.download_edit_permitted === true,
+-    credit_text: data.credit_text ?? '',
+-  };
+-  writeJsonAtomic(creatorFile(creator.channel_id), creator);
+-  return creator;
+-}
+-
+-/** 예전 파일에 남은 evidence 필드는 읽을 때 버린다 */
+-function loadCreator(f) {
+-  const { evidence: _old, ...creator } = readJson(f);
+-  return creator;
+-}
+-
+-export function getCreator(channelId) {
+-  const f = creatorFile(channelId);
+-  return fs.existsSync(f) ? loadCreator(f) : null;
+-}
+-
+-export function listCreators() {
+-  const dir = creatorsDir();
+-  if (!fs.existsSync(dir)) return [];
+-  return fs.readdirSync(dir)
+-    .filter((n) => fs.existsSync(path.join(dir, n, 'creator.json')))
+-    .map((n) => loadCreator(path.join(dir, n, 'creator.json')));
+-}
+-
+-export function checkPermission(creator, { channel_id, video_id } = {}) {
+-  if (!creator) return { ok: false, reasons: ['등록되지 않은 원작자'] };
+-  const reasons = [];
+-  if (creator.channel_id !== channel_id) reasons.push('영상 채널이 원작자 채널과 다름');
+-  if (creator.download_edit_permitted !== true) reasons.push('다운로드·편집 허락 체크 없음');
+-  if (creator.scope === 'listed' && !(creator.video_ids ?? []).includes(video_id)) reasons.push('허락 범위 밖 영상');
+-  return { ok: reasons.length === 0, reasons };
+-}
+-
+-cliMain(import.meta.url, ({ pos, opts }) => {
+-  const [cmd, ...rest] = pos;
+-  if (cmd === 'list') return { creators: listCreators() };
+-  if (cmd === 'get') return { creator: getCreator(rest[0]) };
+-  if (cmd === 'save') return { creator: saveCreator(JSON.parse(fs.readFileSync(rest[0], 'utf8'))) };
+-  if (cmd === 'check') return checkPermission(getCreator(rest[0]), { channel_id: rest[0], video_id: opts.video });
+-  throw new Error('사용법: creators.mjs list | get <채널ID> | save <json파일> | check <채널ID> --video <영상ID>');
+-});
+diff --git a/tools/metadata.mjs b/tools/metadata.mjs
+index 8912e85..fd5bf90 100644
+--- a/tools/metadata.mjs
++++ b/tools/metadata.mjs
+@@ -1,16 +1,22 @@
+-// 설명란 조립: 원본·원작자 출처를 빠짐없이 덧붙인다
++// 설명란 조립: 원본 링크·원본 채널·#Shorts를 빠짐없이 덧붙인다
++// (2026-11-26 사용자 결정: 원작자 등록이 없어져 허락 출처 문구는 넣지 않는다)
+ import { cliMain, readJson } from './lib/paths.mjs';
+-import { getCreator } from './creators.mjs';
+ import path from 'node:path';
+ 
+-export function buildDescription(meta, creator, source) {
++/** 원본 채널 주소: 01_source.json의 channel_url, 옛 파일이면 channel_id로 만든다 */
++function channelUrl(source) {
++  if (source?.channel_url) return source.channel_url;
++  return source?.channel_id ? `https://www.youtube.com/channel/${source.channel_id}` : '';
++}
++
++export function buildDescription(meta, source) {
+   const body = String(meta?.description ?? '').replace(/\s+$/, '');
+   const has = (line) => body.split(/\r?\n/).some((l) => l.trim() === line.trim());
+   const add = [];
+   const push = (line) => { if (line && line.trim() && !has(line) && !add.includes(line)) add.push(line); };
+   push(source?.url ? `원본: ${source.url}` : '');
+-  push(creator ? `원작자: ${creator.channel_name ?? ''} ${creator.channel_url ?? ''}`.trimEnd() : '');
+-  push(creator?.credit_text ?? '');
++  const channel = `${source?.channel_name ?? ''} ${channelUrl(source)}`.trim();
++  push(channel ? `원본 채널: ${channel}` : '');
+   push('#Shorts');
+   if (!add.length) return body;
+   return (body ? `${body}\n\n` : '') + add.join('\n');
+@@ -20,5 +26,5 @@ cliMain(import.meta.url, ({ pos }) => {
+   const [metaFile, sourceFile] = pos;
+   if (!metaFile || !sourceFile) throw new Error('사용법: metadata.mjs <09_metadata.json> <01_source.json>');
+   const source = readJson(path.resolve(sourceFile));
+-  return { description: buildDescription(readJson(path.resolve(metaFile)), getCreator(source.channel_id), source) };
++  return { description: buildDescription(readJson(path.resolve(metaFile)), source) };
+ });
+diff --git a/tools/source.mjs b/tools/source.mjs
+index 1c91716..31ded6e 100644
+--- a/tools/source.mjs
++++ b/tools/source.mjs
+@@ -3,7 +3,6 @@ import path from 'node:path';
+ import { root, projectDir, readJson, writeJsonAtomic, cliMain } from './lib/paths.mjs';
+ import { spawnProgram } from './lib/proc.mjs';
+ import { setStage, initStatus } from './status.mjs';
+-import { getCreator, checkPermission } from './creators.mjs';
+ 
+ const ID_RE = /^[\w-]{11}$/;
+ 
+@@ -70,19 +69,16 @@ export async function prepareSource(id, url, { ytdlp = ytdlpCommand() } = {}) {
+   setStage(id, 'source', 'working');
+   try {
+     const info = await fetchInfo(url, { ytdlp });
+-    let creator = null;
+-    try { creator = getCreator(info.channel_id); } catch { creator = null; }
+-    const permission = checkPermission(creator, { channel_id: info.channel_id, video_id: info.video_id });
+-    if (!permission.ok) throw new Error(`허락 확인 실패: ${permission.reasons.join(', ')}`);
++    // 2026-11-26 사용자 결정: 원작자 등록·허락 확인을 하지 않는다 (설명란에 원본 링크·채널은 남긴다)
++    const channel_url = info.channel_id ? `https://www.youtube.com/channel/${info.channel_id}` : '';
+     await run(ytdlp, ['-f', 'bv*[height<=1080]+ba/b', '--merge-output-format', 'mp4', '-o', path.join(dir, 'source', 'original.mp4'), '--no-playlist', '--', url]);
+     if (!fs.existsSync(path.join(dir, 'source', 'original.mp4'))) throw new Error('다운로드한 영상 파일이 없습니다');
+-    const source = { url, ...info, creator_id: info.channel_id, permission, file: 'source/original.mp4' };
++    const source = { url, ...info, channel_url, file: 'source/original.mp4' };
+     writeJsonAtomic(path.join(dir, '01_source.json'), source);
+     setStage(id, 'source', 'done');
+     return source;
+   } catch (e) {
+-    const note = e.message.replace(/^허락 확인 실패: /, '');
+-    setStage(id, 'source', 'failed', note);
++    setStage(id, 'source', 'failed', e.message);
+     throw e;
+   }
+ }
+diff --git a/tools/upload-youtube.mjs b/tools/upload-youtube.mjs
+index 57d7ea8..9735b88 100644
+--- a/tools/upload-youtube.mjs
++++ b/tools/upload-youtube.mjs
+@@ -4,15 +4,14 @@ import path from 'node:path';
+ import crypto from 'node:crypto';
+ import { root, projectDir, approvalFile, readJson, writeJsonAtomic, cliMain } from './lib/paths.mjs';
+ import { buildDescription } from './metadata.mjs';
+-import { getCreator } from './creators.mjs';
+ import { readStatus } from './status.mjs';
+ 
+ const PRIVATE_NOTE = '미검증 API 프로젝트는 비공개로 고정됩니다 — 유튜브 스튜디오에서 공개로 전환하세요';
+ 
+-export function buildYoutubeRequest(metadata, config, creator, source) {
++export function buildYoutubeRequest(metadata, config, source) {
+   const yt = config?.youtube ?? {};
+-  // buildDescription이 원본/원작자/credit/#Shorts를 멱등하게 덧붙인다
+-  const description = buildDescription(metadata, creator, source);
++  // buildDescription이 원본 링크/원본 채널/#Shorts를 멱등하게 덧붙인다
++  const description = buildDescription(metadata, source);
+   return {
+     snippet: { title: metadata.title, description, tags: metadata.tags ?? [], categoryId: yt.category_id ?? '24', defaultLanguage: metadata.lang ?? 'ko' },
+     status: { privacyStatus: yt.privacy ?? 'private', selfDeclaredMadeForKids: false },
+@@ -54,13 +53,11 @@ export async function uploadYoutube(projectId) {
+   auth.on('tokens', (t) => writeJsonAtomic(tokenFile, { ...readJson(tokenFile), ...t }));
+   const meta = readJson(path.join(dir, '09_metadata.json'));
+   const source = readJson(path.join(dir, '01_source.json'));
+-  let creator = null;
+-  try { creator = getCreator(source.channel_id); } catch { creator = null; }
+   const config = readJson(path.join(root(), 'config/upload.json'));
+   const video = path.join(dir, '07_render/final.mp4');
+   if (!fs.existsSync(video)) throw new Error('07_render/final.mp4 없음');
+   const yt = google.youtube({ version: 'v3', auth });
+-  const res = await yt.videos.insert({ part: ['snippet', 'status'], requestBody: buildYoutubeRequest(meta, config, creator, source), media: { body: fs.createReadStream(video) } });
++  const res = await yt.videos.insert({ part: ['snippet', 'status'], requestBody: buildYoutubeRequest(meta, config, source), media: { body: fs.createReadStream(video) } });
+   const id = res.data.id;
+   const privacy = res.data.status?.privacyStatus ?? config.youtube?.privacy ?? 'private';
+   const out = { platform: 'youtube', video_id: id, url: `https://youtube.com/shorts/${id}`, privacy_status: privacy, uploaded_at: new Date().toISOString(), note: privacy === 'private' ? PRIVATE_NOTE : '' };
+-- 
+2.43.0
+
