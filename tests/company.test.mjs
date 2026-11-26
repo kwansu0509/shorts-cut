@@ -136,3 +136,9 @@ test('settings: 지침에 나오는 도구는 모두 허용 목록에 있고, �
   const used = new Set(DOCS.flatMap((d) => [...R(d).matchAll(/node tools\/([\w-]+)\.mjs/g)].map((m) => m[1])));
   assert.deepEqual([...used].sort(), [...ALLOWED_TOOLS].sort());
 });
+
+test('허락 증거 파일 기능은 없다: 지침·CLI·대시보드 화면에 증거 파일 안내가 없다', () => {
+  for (const f of [...DOCS, 'tools/creators.mjs', 'dashboard/public/app.js', 'dashboard/server.mjs']) {
+    assert.doesNotMatch(R(f), /증거 파일|add-evidence|addEvidence|\/evidence/, f);
+  }
+});

@@ -1,5 +1,5 @@
 // 쇼츠 컷 대시보드 — 로컬 전용 (127.0.0.1)
-// 원작자·허락 증거 관리, 프로젝트 보기, 구간 선택 / 수정 요청 / 해설 줄별 A·B 전환, 업로드 승인
+// 원작자 허락 기록 관리, 프로젝트 보기, 구간 선택 / 수정 요청 / 해설 줄별 A·B 전환, 업로드 승인
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { root, REPO_DIR, projectDir, readJson, writeJsonAtomic } from '../tools/lib/paths.mjs';
 import { spawnProgram, spawnShell } from '../tools/lib/proc.mjs';
 import { readStatus, setStage, setProjectState } from '../tools/status.mjs';
-import { saveCreator, addEvidence, getCreator, listCreators } from '../tools/creators.mjs';
+import { saveCreator, listCreators } from '../tools/creators.mjs';
 import { autoChecks, canApprove } from '../tools/checks.mjs';
 import { readHistory, addVideo, markUploaded } from '../tools/history.mjs';
 import { replanProject, projectedSec, lengthProblem } from '../tools/tts.mjs';
@@ -21,7 +21,6 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.pdf': 'application/pdf',
   '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webm': 'video/webm', '.log': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
 const PLACEHOLDER = '<!doctype html><meta charset="utf-8"><title>쇼츠 컷 대시보드</title><p>쇼츠 컷 대시보드 — 화면은 아직 준비 중입니다 (API는 동작합니다).</p>';
-const EVIDENCE_LIMIT = 20 * 1024 * 1024;
 const EDITABLE = ['awaiting_approval', 'upload_failed', 'failed'];
 
 const projectsDir = () => path.join(root(), 'projects');
@@ -386,17 +385,6 @@ export function createDashboardServer() {
           broadcast({ creators: true });
           return send(res, 200, { ok: true, creator });
         } catch (e) { return send(res, 400, { ok: false, error: errMsg(e) }); }
-      }
-      if (req.method === 'POST' && (m = /^\/api\/creators\/([^/]+)\/evidence$/.exec(p))) {
-        let cid, creator;
-        try { cid = decodeURIComponent(m[1]); creator = getCreator(cid); } catch (e) { return send(res, 400, { ok: false, error: errMsg(e) }); }
-        if (!creator) return send(res, 404, { ok: false, error: `등록되지 않은 원작자: ${cid}` });
-        const { buf, tooBig } = await readRaw(req, EVIDENCE_LIMIT);
-        if (tooBig) return send(res, 413, { ok: false, error: '증거 파일이 너무 큽니다 (최대 20MB)' });
-        if (!buf.length) return send(res, 400, { ok: false, error: '빈 파일입니다' });
-        const rel = addEvidence(cid, url.searchParams.get('name') ?? '', buf);
-        broadcast({ creators: true });
-        return send(res, 200, { ok: true, path: rel, creator: getCreator(cid) });
       }
 
       // 프로젝트

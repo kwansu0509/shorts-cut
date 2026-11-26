@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tempRoot, makeTestVideo } from './helpers.mjs';
-import { saveCreator, addEvidence } from '../tools/creators.mjs';
+import { saveCreator } from '../tools/creators.mjs';
 import { initStatus, setProjectState, setStage } from '../tools/status.mjs';
 import { writeJsonAtomic } from '../tools/lib/paths.mjs';
 import { autoChecks, canApprove, similarity } from '../tools/checks.mjs';
@@ -14,7 +14,6 @@ const CH = 'UC' + 'a'.repeat(22);
 async function setup({ lines = 2, voiceSec = 2, modes = ['A', 'A'] } = {}) {
   const root = tempRoot();
   saveCreator({ channel_id: CH, channel_name: '채널', channel_url: 'u', download_edit_permitted: true, scope: 'all' });
-  addEvidence(CH, 'x.png', Buffer.from('x'));
   const id = 'p1';
   initStatus(id);
   setProjectState(id, 'awaiting_approval');
@@ -51,13 +50,13 @@ test('ratio 낮음은 경고만, 승인 가능', async () => {
   assert.deepEqual(canApprove(id), { ok: true, reasons: [] });
 });
 
-test('증거 파일 삭제 시 차단', async () => {
-  const { id, root } = await setup({ voiceSec: 3 });
+test('증거 파일이 없어도 차단하지 않음, 허락 차단은 checkPermission에서만', async () => {
+  const { id } = await setup({ voiceSec: 3 });
   assert.deepEqual(autoChecks(id).blocks, []);
-  fs.rmSync(path.join(root, 'creators', CH, 'evidence', 'x.png'));
+  saveCreator({ channel_id: CH, channel_name: '채널', channel_url: 'u', download_edit_permitted: false, scope: 'all' });
   const r = autoChecks(id);
-  assert.ok(r.blocks.includes('허락 증거 파일 없음'));
-  assert.ok(canApprove(id).reasons.includes('허락 증거 파일 없음'));
+  assert.deepEqual(r.blocks, ['다운로드·편집 허락 체크 없음']);
+  assert.ok(canApprove(id).reasons.includes('다운로드·편집 허락 체크 없음'));
 });
 
 test('canApprove 사유', async () => {

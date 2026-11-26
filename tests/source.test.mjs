@@ -36,7 +36,7 @@ test('미등록 채널은 실패하고 다운로드하지 않는다', async () =
 test('등록 + 허락 OK면 다운로드', async () => {
   const root = tempRoot();
   initStatus('p2', { url: URL });
-  saveCreator({ channel_id: CH, channel_name: '테스트 채널', permitted_at: '2026-11-25', scope: 'all', download_edit_permitted: true, evidence: ['evidence/a.png'] });
+  saveCreator({ channel_id: CH, channel_name: '테스트 채널', permitted_at: '2026-11-25', scope: 'all', download_edit_permitted: true });
   const src = await prepareSource('p2', URL, { ytdlp: FAKE });
   assert.equal(src.permission.ok, true);
   const j = JSON.parse(fs.readFileSync(path.join(root, 'projects/p2/01_source.json'), 'utf8'));

@@ -1,7 +1,7 @@
 // 자동 검수: 허락·해설·렌더 차단, 해설 비중·반복·정지 화면 경고
 import fs from 'node:fs';
 import path from 'node:path';
-import { root, projectDir, readJson, writeJsonAtomic, cliMain } from './lib/paths.mjs';
+import { projectDir, readJson, writeJsonAtomic, cliMain } from './lib/paths.mjs';
 import { getCreator, checkPermission } from './creators.mjs';
 import { commentaryRatio } from './fit.mjs';
 import { readStatus } from './status.mjs';
@@ -36,15 +36,8 @@ export function autoChecks(id) {
   const commentary = rj(id, '05_commentary.json');
   const voice = rj(id, '06_voice/voice.json');
 
-  // 허락: creators/에서 다시 읽고, 실제 존재하는 증거 파일만 인정
-  let creator = source ? getCreator(source.channel_id) : null;
-  if (creator) {
-    const dir = path.join(root(), 'creators', creator.channel_id);
-    creator = { ...creator, evidence: (creator.evidence ?? []).filter((e) => {
-      const abs = path.resolve(dir, e);
-      return abs.startsWith(dir + path.sep) && fs.existsSync(abs);
-    }) };
-  }
+  // 허락: creators/에서 다시 읽어 checkPermission으로만 판단한다
+  const creator = source ? getCreator(source.channel_id) : null;
   const perm = checkPermission(creator, { channel_id: source?.channel_id, video_id: source?.video_id });
   if (!perm.ok) blocks.push(...perm.reasons);
 

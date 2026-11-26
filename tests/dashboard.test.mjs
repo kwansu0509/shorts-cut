@@ -186,41 +186,24 @@ test('mode B → 대시보드에서 바로 렌더, 실패하면 failed + 이유,
   assert.ok(await waitFor(() => !fs.existsSync(path.join(pdir('mode3'), '07_render', 'rerender.pending'))));
 });
 
-test('허락 증거 없는 프로젝트 approve → 409, 이유에 허락 증거 파일 없음', async () => {
-  creators.saveCreator({ channel_id: CH, channel_name: '원작', download_edit_permitted: true, evidence: [] });
+test('다운로드·편집 허락 체크 없는 프로젝트 approve → 409, 이유 표시', async () => {
+  creators.saveCreator({ channel_id: CH, channel_name: '원작', download_edit_permitted: false });
   makeProject('ready1', 'awaiting_approval');
   finishStages('ready1');
   wj(path.join(pdir('ready1'), '08_review.json'), { verdict: 'pass' });
   const r = await post('/api/projects/ready1/approve');
   assert.equal(r.status, 409);
-  assert.ok((await r.json()).error.includes('허락 증거 파일 없음'));
+  assert.ok((await r.json()).error.includes('다운로드·편집 허락 체크 없음'));
   assert.ok(!fs.existsSync(upmark));
+  creators.saveCreator({ channel_id: CH, channel_name: '원작', download_edit_permitted: true }); // 다음 테스트를 위해 되돌림
 });
 
-test('증거 업로드: 경로 탈출 이름도 evidence 안에 저장, 덮어쓰지 않음', async () => {
-  const up = (name, body) => fetch(`${base}/api/creators/${CH}/evidence?name=${encodeURIComponent(name)}`, { method: 'POST', headers: H, body });
-  const r = await up('../../x.png', Buffer.from('img1'));
-  assert.equal(r.status, 200);
-  const j = await r.json();
-  const evDir = path.join(root, 'creators', CH, 'evidence');
-  const abs = path.resolve(root, 'creators', CH, j.path);
-  assert.ok(abs.startsWith(evDir + path.sep));
-  assert.equal(fs.readFileSync(abs, 'utf8'), 'img1');
-  assert.ok(!fs.existsSync(path.join(root, 'x.png')));
-  const r2 = await (await up('../../x.png', Buffer.from('img2'))).json();
-  assert.notEqual(r2.path, j.path);
-  assert.equal(fs.readFileSync(abs, 'utf8'), 'img1');
-  assert.equal((await up('a.png', Buffer.from('z'))).status, 200);
-  assert.equal((await fetch(`${base}/api/creators/UCnobody/evidence?name=a.png`, { method: 'POST', headers: H, body: 'x' })).status, 404);
+test('증거 업로드 경로는 없다 (404), 원작자 목록에 evidence 없음', async () => {
+  const r = await fetch(`${base}/api/creators/${CH}/evidence?name=a.png`, { method: 'POST', headers: H, body: Buffer.from('x') });
+  assert.equal(r.status, 404);
+  assert.ok(!fs.existsSync(path.join(root, 'creators', CH, 'evidence')));
   const list = await (await fetch(`${base}/api/creators`)).json();
-  assert.equal(list.find((c) => c.channel_id === CH).evidence.length, 3);
-});
-
-test('증거 20MB 넘으면 413', async () => {
-  const r = await fetch(`${base}/api/creators/${CH}/evidence?name=big.png`, { method: 'POST', headers: H, body: Buffer.alloc(20 * 1024 * 1024 + 1) });
-  assert.equal(r.status, 413);
-  assert.match((await r.json()).error, /20MB/);
-  assert.ok(!fs.existsSync(path.join(root, 'creators', CH, 'evidence', 'big.png')));
+  assert.ok(!('evidence' in list.find((c) => c.channel_id === CH)));
 });
 
 test('원작자 등록 POST /api/creators', async () => {

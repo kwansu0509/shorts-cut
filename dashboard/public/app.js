@@ -15,11 +15,10 @@ function toast(msg, bad = false) {
   toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4000);
 }
 
-async function api(path, { method = 'GET', body, raw } = {}) {
+async function api(path, { method = 'GET', body } = {}) {
   const opt = { method, headers: {} };
   if (method === 'POST') opt.headers['x-shorts'] = '1';
-  if (raw) opt.body = raw;
-  else if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
   let res;
   try { res = await fetch(path, opt); } catch { throw new Error('대시보드 서버에 연결할 수 없습니다'); }
   const json = await res.json().catch(() => ({}));
@@ -50,12 +49,11 @@ async function renderCreators() {
     scope: h('select', {}, h('option', { value: 'all' }, '채널 전체 영상'), h('option', { value: 'listed' }, '아래 영상만')),
     vids: h('textarea', { placeholder: '범위가 "아래 영상만"일 때: 영상 ID를 줄바꿈이나 쉼표로 구분' }),
     dl: h('input', { type: 'checkbox' }),
-    files: h('input', { type: 'file', multiple: true }),
     credit: h('input', { type: 'text', placeholder: '예: 원작: 홍길동 연주채널 (허락받아 사용)' }),
   };
   const form = h('div', { class: 'card' },
     h('h2', {}, '원작자 등록'),
-    h('p', { class: 'hint' }, '영상 주인에게 받은 허락(메일·메시지 캡처 등)을 증거 파일로 올려 두어야 업로드를 승인할 수 있습니다.'),
+    h('p', { class: 'hint' }, '영상 주인에게 받은 허락 메일·메시지는 이 프로그램에 저장되지 않습니다. 원본은 직접 따로 잘 보관해 두세요. 여기서는 허락 내용(채널·범위·다운로드·편집 허락)만 기록합니다.'),
     h('div', { class: 'grid2' },
       h('div', {}, h('label', {}, '채널 이름'), f.name),
       h('div', {}, h('label', {}, '채널 링크'), f.url),
@@ -64,7 +62,6 @@ async function renderCreators() {
     h('label', {}, '허락 범위'), f.scope,
     h('label', {}, '허락된 영상 ID 목록'), f.vids,
     h('label', { class: 'chk' }, f.dl, '다운로드와 편집을 허락받았습니다'),
-    h('label', {}, '허락 증거 파일 (여러 개 가능, 파일당 20MB까지)'), f.files,
     h('label', {}, '영상에 넣을 출처 문구'), f.credit,
     h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: act(async () => {
       const channel_id = f.id.value.trim();
@@ -73,7 +70,6 @@ async function renderCreators() {
         channel_id, channel_name: f.name.value.trim(), channel_url: f.url.value.trim(), permitted_at: f.date.value,
         scope: f.scope.value, video_ids: splitIds(f.vids.value), download_edit_permitted: f.dl.checked, credit_text: f.credit.value.trim(),
       });
-      for (const file of f.files.files) await uploadEvidence(channel_id, file);
       await show();
     }, '원작자를 저장했습니다') }, '저장')));
   const list = h('div', {}, h('h2', {}, `등록된 원작자 ${creators.length}명`));
@@ -82,28 +78,15 @@ async function renderCreators() {
   main.replaceChildren(form, list);
 }
 
-async function uploadEvidence(channelId, file) {
-  if (file.size > 20 * 1024 * 1024) throw new Error(`${file.name}: 20MB를 넘어 올릴 수 없습니다`);
-  await api(`/api/creators/${encodeURIComponent(channelId)}/evidence?name=${encodeURIComponent(file.name)}`, { method: 'POST', raw: file });
-}
-
 function creatorCard(c) {
-  const input = h('input', { type: 'file', multiple: true });
-  const ok = c.evidence?.length && c.download_edit_permitted;
+  const ok = c.download_edit_permitted === true;
   return h('div', { class: 'card' },
     h('div', { class: 'head' },
       h('div', {}, h('div', { class: 't' }, c.channel_name || c.channel_id), h('div', { class: 'sub' }, c.channel_id)),
-      h('span', { class: 'badge ' + (ok ? 'ok' : 'bad') }, ok ? '허락 증거 있음' : '허락 증거 부족')),
+      h('span', { class: 'badge ' + (ok ? 'ok' : 'bad') }, ok ? '다운로드·편집 허락 있음' : '다운로드·편집 허락 없음')),
     h('p', {}, '링크: ', c.channel_url ? link(c.channel_url) : '없음'),
     h('p', {}, `허락일: ${c.permitted_at || '미입력'} · 범위: ${c.scope === 'listed' ? `영상 ${c.video_ids?.length ?? 0}개만` : '채널 전체'} · 다운로드·편집 허락: ${c.download_edit_permitted ? '예' : '아니오'}`),
-    c.credit_text ? h('p', {}, `출처 문구: ${c.credit_text}`) : null,
-    h('h3', {}, `증거 파일 ${c.evidence?.length ?? 0}개`),
-    h('ul', {}, (c.evidence ?? []).map((e) => h('li', {}, e))),
-    h('div', { class: 'row' }, input, h('button', { class: 'btn', onclick: act(async () => {
-      if (!input.files.length) throw new Error('올릴 파일을 먼저 고르세요');
-      for (const file of input.files) await uploadEvidence(c.channel_id, file);
-      await show();
-    }, '증거 파일을 올렸습니다') }, '증거 추가')));
+    c.credit_text ? h('p', {}, `출처 문구: ${c.credit_text}`) : null);
 }
 
 // ── 작업 목록 ───────────────────────────────────────────

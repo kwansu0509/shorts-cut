@@ -26,7 +26,7 @@ tools: Read, Write, Bash
 아래 중 하나라도 걸리면 **reject**. 찾은 문제는 **한 번에 전부** `reasons`에 적는다(하나씩 꺼내면 재작업 한도에 걸린다). 고칠 방법도 구체적으로 적는다.
 
 1. **자동 검수 차단**: `08_checks.json`의 `blocks`가 하나라도 있으면 reject.
-   - 허락 관련(원작자 미등록, 채널 다름, 증거 파일 없음, 다운로드·편집 허락 없음, 지정 영상 목록에 없음) → 직원이 고칠 수 없다: `return_to: null`
+   - 허락 관련(원작자 미등록, 채널 다름, 다운로드·편집 허락 없음, 지정 영상 목록에 없음) → 직원이 고칠 수 없다: `return_to: null`
    - `해설 필수` → `return_to: "commentary"`
    - `렌더 없음` → `return_to: "render"`
 2. **번역 정확성** — 구간 안의 번역 줄(`end > clip.start` 이고 `start < clip.end`인 줄, 원본 초 기준)을 원문(`source_text`)과 한 줄씩 대조한다.

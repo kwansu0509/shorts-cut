@@ -56,7 +56,6 @@ after(() => { server.closeAllConnections(); server.close(); });
 
 test('원작자 등록 → source … metadata 까지 도구만으로 실행 → awaiting_approval', async () => {
   tool('creators.mjs', 'save', path.join(FIX, 'creator.json'));
-  tool('creators.mjs', 'add-evidence', CH, path.join(FIX, 'evidence.txt'));
 
   assert.equal(tool('status.mjs', 'newid', URL_).video_id, 'dQw4w9WgXcQ');
   tool('status.mjs', 'init', ID, '--url', URL_);
@@ -88,18 +87,16 @@ test('원작자 등록 → source … metadata 까지 도구만으로 실행 →
   assert.equal(can.ok, true, JSON.stringify(can));
 });
 
-test('허락 증거 파일을 지우면 approve → 409 (업로드 안 함)', async () => {
-  const dir = path.join(root, 'creators', CH);
-  const ev = rj(path.join(dir, 'creator.json')).evidence[0];
-  const evFile = path.join(dir, ev);
-  const keep = fs.readFileSync(evFile);
-  fs.rmSync(evFile);
+test('다운로드·편집 허락 체크를 끄면 approve → 409 (업로드 안 함)', async () => {
+  const f = path.join(root, 'creators', CH, 'creator.json');
+  const keep = fs.readFileSync(f);
+  wj(f, { ...rj(f), download_edit_permitted: false });
   const r = await fetch(`${base}/api/projects/${ID}/approve`, { method: 'POST', headers: H });
   assert.equal(r.status, 409);
-  assert.ok((await r.json()).error.includes('허락 증거 파일 없음'));
+  assert.ok((await r.json()).error.includes('다운로드·편집 허락 체크 없음'));
   assert.ok(!fs.existsSync(process.env.UPMARK));
   assert.equal(st.readStatus(ID).project_state, 'awaiting_approval');
-  fs.writeFileSync(evFile, keep);
+  fs.writeFileSync(f, keep);
 });
 
 test('대시보드 approve → 가짜 업로드 → uploaded → channel/history.json 기록', async () => {
