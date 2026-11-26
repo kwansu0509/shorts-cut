@@ -5,7 +5,7 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { root, REPO_DIR, projectDir, readJson, writeJsonAtomic } from '../tools/lib/paths.mjs';
+import { root, REPO_DIR, projectDir, approvalFile, readJson, writeJsonAtomic } from '../tools/lib/paths.mjs';
 import { spawnProgram, spawnShell } from '../tools/lib/proc.mjs';
 import { readStatus, setStage, setProjectState } from '../tools/status.mjs';
 import { saveCreator, listCreators } from '../tools/creators.mjs';
@@ -167,13 +167,15 @@ function approve(id) {
   if (!c.ok) return { code: 409, body: { ok: false, error: c.reasons.join(', '), reasons: c.reasons } };
   uploading.add(id);
   setProjectState(id, 'uploading', '사용자 승인');
-  // 업로드 확인값: 메모리에서만 만들고 업로드 프로그램의 환경변수로만 넘긴다. 파일에는 sha256만 (Claude가 읽어도 업로드 불가)
+  // 업로드 확인값: 메모리에서만 만들고 업로드 프로그램의 환경변수로만 넘긴다.
+  // 파일에는 sha256만, projects/ 밖의 .approvals/<id>.json에 쓴다 (Claude 권한에서 읽기·쓰기 차단)
   const nonce = crypto.randomBytes(32).toString('hex');
-  const approvalFile = path.join(projectDir(id), 'approval.json');
+  const apFile = approvalFile(id);
   const approvedAt = new Date().toISOString();
-  writeJsonAtomic(approvalFile, { approved_at: approvedAt, nonce_sha256: crypto.createHash('sha256').update(nonce).digest('hex') });
+  try { fs.rmSync(path.join(projectDir(id), 'approval.json'), { force: true }); } catch {} // 예전 자리의 기록은 지운다
+  writeJsonAtomic(apFile, { approved_at: approvedAt, nonce_sha256: crypto.createHash('sha256').update(nonce).digest('hex') });
   // 한 번 쓰고 나면 확인값을 지운다
-  const spendNonce = () => { try { writeJsonAtomic(approvalFile, { approved_at: approvedAt }); } catch {} };
+  const spendNonce = () => { try { writeJsonAtomic(apFile, { approved_at: approvedAt }); } catch {} };
   const opts = { cwd: REPO_DIR, env: { ...process.env, SHORTS_UPLOAD_NONCE: nonce }, stdio: ['ignore', 'pipe', 'pipe'] };
   let p;
   try {

@@ -38,8 +38,9 @@ test('업로드 문지기: 대시보드 승인 확인값(nonce)이 없거나 틀
   const root = tempRoot();
   initStatus('up1');
   const nonce = crypto.randomBytes(32).toString('hex');
-  const approval = path.join(root, 'projects', 'up1', 'approval.json');
-  fs.writeFileSync(approval, JSON.stringify({ approved_at: 'x', nonce_sha256: crypto.createHash('sha256').update(nonce).digest('hex') }));
+  const hash = crypto.createHash('sha256').update(nonce).digest('hex');
+  // 예전 자리(projects/<id>/approval.json)에만 있으면 인정하지 않는다 — Claude가 쓸 수 있는 폴더이므로
+  fs.writeFileSync(path.join(root, 'projects', 'up1', 'approval.json'), JSON.stringify({ approved_at: 'x', nonce_sha256: hash }));
   const prev = process.env.SHORTS_UPLOAD_NONCE;
   try {
     // 상태가 uploading이 아니면 확인값이 맞아도 거절
@@ -51,6 +52,9 @@ test('업로드 문지기: 대시보드 승인 확인값(nonce)이 없거나 틀
     process.env.SHORTS_UPLOAD_NONCE = 'f'.repeat(64);
     await assert.rejects(uploadYoutube('up1'), /대시보드에서 \[승인\]/);
     process.env.SHORTS_UPLOAD_NONCE = nonce;
+    await assert.rejects(uploadYoutube('up1'), /승인 확인값이 없습니다/, 'projects/ 안의 approval.json은 무시');
+    fs.mkdirSync(path.join(root, '.approvals'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.approvals', 'up1.json'), JSON.stringify({ approved_at: 'x', nonce_sha256: hash }));
     await assert.rejects(uploadYoutube('up1'), /유튜브 인증이 없습니다/);
   } finally {
     if (prev === undefined) delete process.env.SHORTS_UPLOAD_NONCE; else process.env.SHORTS_UPLOAD_NONCE = prev;

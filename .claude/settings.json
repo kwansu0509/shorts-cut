@@ -28,7 +28,14 @@
     "deny": [
       "Bash(node tools/upload-youtube.mjs*)",
       "Bash(node tools/auth-youtube.mjs*)",
-      "Read(config/youtube-*.json)"
+      "Read(config/youtube-*.json)",
+      "Write(.approvals/**)",
+      "Edit(.approvals/**)",
+      "Read(.approvals/**)",
+      "Write(projects/*/status.json)",
+      "Edit(projects/*/status.json)",
+      "Write(projects/*/09_upload.json)",
+      "Edit(projects/*/09_upload.json)"
     ]
   }
 }

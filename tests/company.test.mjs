@@ -129,6 +129,10 @@ test('settings: 허용·차단 목록이 정확히 승인된 것', () => {
   assert.ok(!s.permissions.allow.some((a) => /tools\/\*|upload-youtube|auth-youtube/.test(a)), '넓은 허용·업로드 허용 없음');
   assert.deepEqual([...s.permissions.deny].sort(), [
     'Bash(node tools/auth-youtube.mjs*)', 'Bash(node tools/upload-youtube.mjs*)', 'Read(config/youtube-*.json)',
+    // 승인 기록·상태·업로드 결과는 Claude가 직접 쓰지 못한다 (상태는 status.mjs로만)
+    'Write(.approvals/**)', 'Edit(.approvals/**)', 'Read(.approvals/**)',
+    'Write(projects/*/status.json)', 'Edit(projects/*/status.json)',
+    'Write(projects/*/09_upload.json)', 'Edit(projects/*/09_upload.json)',
   ].sort());
 });
 
@@ -141,4 +145,19 @@ test('허락 증거 파일 기능은 없다: 지침·CLI·대시보드 화면에
   for (const f of [...DOCS, 'tools/creators.mjs', 'dashboard/public/app.js', 'dashboard/server.mjs']) {
     assert.doesNotMatch(R(f), /증거 파일|add-evidence|addEvidence|\/evidence/, f);
   }
+});
+
+test('지침은 status.json·09_upload.json·승인 기록을 직접 쓰라고 하지 않고, 업로드 상태로 바꾸라고 하지 않는다', () => {
+  for (const d of DOCS) {
+    const t = R(d);
+    assert.doesNotMatch(t, /\.approvals|approval\.json/, d);
+    assert.doesNotMatch(t, /status\.mjs project \S+ (uploading|uploaded)\b/, d);
+    for (const line of t.split('\n')) {
+      if (/status\.json|09_upload\.json/.test(line)) assert.doesNotMatch(line, /(Write|Edit)\b|직접 (쓰|고치|수정)|에 (적|쓴)는다/, `${d}: ${line}`);
+    }
+  }
+});
+
+test('.gitignore에 .approvals/', () => {
+  assert.ok(R('.gitignore').split(/\r?\n/).includes('.approvals/'));
 });

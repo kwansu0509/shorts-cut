@@ -13,6 +13,7 @@ description: 쇼츠 컷 팀장. "/cut <유튜브 링크>"로 허락받은 해외
 ## 절대 규칙
 
 - **업로드·유튜브 인증을 하지 않는다.** `tools/upload-youtube.mjs`, `tools/auth-youtube.mjs`는 실행 금지(권한에서도 막혀 있음). 업로드는 사람이 대시보드에서 [승인]을 누를 때만 일어난다.
+- **상태는 `node tools/status.mjs`로만 바꾼다.** 상태 파일·업로드 결과 파일·승인 기록은 권한에서 막혀 있어 직접 만들거나 고칠 수 없다. `uploading`·`uploaded` 상태는 대시보드만 바꾼다(명령으로 바꾸면 거절된다).
 - **끝낼 때 `project_state`가 `running`이면 안 된다.** 어떤 이유로 멈추든 마지막에 반드시 아래 셋 중 하나로 바꾸고 끝낸다.
   - `waiting_choice` — 구간 후보를 만들었고 사람이 고를 차례
   - `awaiting_approval` — 영상·검수·제목이 다 됐고 사람이 승인할 차례

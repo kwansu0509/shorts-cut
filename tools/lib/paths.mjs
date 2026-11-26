@@ -15,6 +15,15 @@ export function projectDir(id) {
   return path.join(root(), 'projects', id);
 }
 
+/**
+ * 업로드 승인 기록: 저장소 루트의 .approvals/<id>.json (git에 올리지 않음).
+ * projects/ 밖에 두고 .claude/settings.json에서 Claude의 읽기·쓰기를 막는다. 대시보드만 쓴다.
+ */
+export function approvalFile(id) {
+  projectDir(id); // 같은 ID 규칙으로 검사
+  return path.join(root(), '.approvals', `${id}.json`);
+}
+
 export function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }

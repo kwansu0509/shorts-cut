@@ -4,6 +4,8 @@ import { projectDir, readJson, writeJsonAtomic, cliMain } from './lib/paths.mjs'
 
 export const STAGES = ['source', 'transcript', 'translation', 'candidates', 'commentary', 'voice', 'render', 'review', 'metadata', 'upload'];
 export const PROJECT_STATES = ['running', 'waiting_choice', 'awaiting_approval', 'uploading', 'uploaded', 'upload_failed', 'failed'];
+/** 명령줄(status.mjs project)로는 바꿀 수 없는 상태 */
+export const CLI_FORBIDDEN_STATES = ['uploading', 'uploaded'];
 export const STAGE_STATES = ['waiting', 'working', 'done', 'rejected', 'failed'];
 
 const file = (id) => path.join(projectDir(id), 'status.json');
@@ -69,7 +71,11 @@ cliMain(import.meta.url, async ({ pos, opts }) => {
   }
   if (cmd === 'init') return { status: initStatus(id, { url: opts.url ?? '', creatorId: opts.creator ?? '' }) };
   if (cmd === 'set') return { status: setStage(id, a, b, opts.note ?? '') };
-  if (cmd === 'project') return { status: setProjectState(id, a, opts.note ?? '') };
+  if (cmd === 'project') {
+    // 업로드 상태는 대시보드가 [승인] 때만 바꾼다 (명령줄로는 못 바꿈). 모듈 함수 setProjectState는 대시보드가 그대로 쓴다
+    if (CLI_FORBIDDEN_STATES.includes(a)) throw new Error('업로드 상태는 대시보드만 바꿀 수 있습니다');
+    return { status: setProjectState(id, a, opts.note ?? '') };
+  }
   if (cmd === 'get') return { status: readStatus(id) };
   if (cmd === 'next') return { next: nextStage(id) };
   throw new Error('사용법: status.mjs init|set|project|get|next <id> ... | newid <유튜브링크>');

@@ -220,7 +220,7 @@ test('approve → 업로드 명령 1번, uploaded, 두 번째 approve 거절', a
   assert.equal((await post('/api/projects/ready1/approve')).status, 409);
   assert.ok(await waitFor(() => st.readStatus('ready1').project_state === 'uploaded'));
   assert.equal(fs.readFileSync(upmark, 'utf8'), 'ready1');
-  assert.ok(fs.existsSync(path.join(pdir('ready1'), 'approval.json')));
+  assert.ok(fs.existsSync(path.join(root, '.approvals', 'ready1.json')));
   assert.equal(st.readStatus('ready1').stages.upload.state, 'done');
   // 확인값은 업로드 프로그램의 환경변수로만, 파일에는 sha256만. 끝나면 지운다
   const { nonce, approval } = rj(process.env.NONCEMARK);
@@ -229,7 +229,10 @@ test('approve → 업로드 명령 1번, uploaded, 두 번째 approve 거절', a
   assert.equal(approval.nonce_sha256, crypto.createHash('sha256').update(nonce).digest('hex'));
   assert.ok(!JSON.stringify(approval).includes(nonce));
   assert.equal(process.env.SHORTS_UPLOAD_NONCE, undefined, '대시보드 자신의 환경에는 남기지 않음');
-  assert.ok(await waitFor(() => !('nonce_sha256' in rj(path.join(pdir('ready1'), 'approval.json')))), '쓴 뒤 확인값 삭제');
+  assert.deepEqual(Object.keys(approval).sort(), ['approved_at', 'nonce_sha256'], '.approvals/<id>.json에는 해시와 승인 시각만');
+  const apf = path.join(root, '.approvals', 'ready1.json');
+  assert.ok(await waitFor(() => fs.existsSync(apf) && !('nonce_sha256' in rj(apf))), '쓴 뒤 확인값 삭제');
+  assert.ok(!fs.existsSync(path.join(pdir('ready1'), 'approval.json')), 'projects/ 안에는 승인 기록을 두지 않음');
   const d = await (await fetch(`${base}/api/projects/ready1`)).json();
   assert.equal(d.video, '/files/ready1/07_render/final.mp4');
 });

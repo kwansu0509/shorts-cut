@@ -8,3 +8,4 @@ out/
 .superpowers/
 config/tts.json
 config/whisper.json
+.approvals/

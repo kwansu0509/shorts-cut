@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { root, projectDir, readJson, writeJsonAtomic, cliMain } from './lib/paths.mjs';
+import { root, projectDir, approvalFile, readJson, writeJsonAtomic, cliMain } from './lib/paths.mjs';
 import { buildDescription } from './metadata.mjs';
 import { getCreator } from './creators.mjs';
 import { readStatus } from './status.mjs';
@@ -24,14 +24,15 @@ const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex'
 /**
  * 업로드 문지기: 대시보드 [승인]으로 실행된 경우만 통과.
  * 대시보드는 승인 때마다 확인값(nonce)을 메모리에서 만들어 이 프로그램의 환경변수(SHORTS_UPLOAD_NONCE)로만 넘기고,
- * approval.json에는 그 sha256만 적는다. 그래서 파일을 읽을 수 있어도 확인값은 알 수 없다.
+ * 저장소 루트의 .approvals/<id>.json에는 그 sha256만 적는다. 그래서 파일을 읽을 수 있어도 확인값은 알 수 없다.
+ * projects/<id>/ 안의 승인 기록은 보지 않는다 (Claude가 쓸 수 있는 폴더이므로).
  */
 export function assertApproved(projectId) {
   const NOT = '업로드는 대시보드에서 [승인]을 눌렀을 때만 할 수 있습니다';
   const state = readStatus(projectId).project_state;
   if (state !== 'uploading') throw new Error(`${NOT} (현재 상태: ${state})`);
   let approval = null;
-  try { approval = readJson(path.join(projectDir(projectId), 'approval.json')); } catch { approval = null; }
+  try { approval = readJson(approvalFile(projectId)); } catch { approval = null; }
   const nonce = process.env.SHORTS_UPLOAD_NONCE;
   if (!nonce || typeof approval?.nonce_sha256 !== 'string') throw new Error(`${NOT} — 승인 확인값이 없습니다`);
   const a = Buffer.from(sha256(nonce), 'hex');
