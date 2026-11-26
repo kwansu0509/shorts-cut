@@ -148,7 +148,10 @@ export async function renderProject(id, opts = {}) {
   }
 }
 
+const PRESETS = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow', 'slower', 'veryslow'];
+
 cliMain(import.meta.url, async ({ pos, opts }) => {
+  if (opts.preset !== undefined && !PRESETS.includes(opts.preset)) throw new Error(`--preset은 ${PRESETS.join(', ')} 중 하나여야 합니다`);
   if (!pos[0]) throw new Error('사용법: render.mjs <projectId> [--preset ultrafast]');
   return renderProject(pos[0], { preset: typeof opts.preset === 'string' ? opts.preset : undefined });
 });

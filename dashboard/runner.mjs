@@ -29,7 +29,7 @@ export function recoverInterrupted(id) {
   return true;
 }
 
-/** 명령 문자열을 공백으로 단순 분리 (source.mjs의 ytdlp 옵션과 같은 규칙, 경로에 공백이 있으면 안 됨) */
+/** 명령 문자열을 공백으로 단순 분리 (config/source.json의 ytdlp 값과 같은 규칙, 경로에 공백이 있으면 안 됨) */
 function splitCmd(cmd) {
   const [bin, ...lead] = String(cmd).trim().split(/\s+/);
   return { bin, lead };
@@ -52,7 +52,7 @@ export function startResume(id, { reason = '' } = {}) {
   const fd = fs.openSync(logFile, 'a');
   const pending = pendingFile(id);
   const { bin, lead } = splitCmd(process.env.CUT_CLAUDE_CMD ?? 'claude');
-  const args = [...lead, '-p', resumePrompt(id, reason), '--permission-mode', 'acceptEdits'];
+  const args = [...lead, '-p', resumePrompt(id, reason)]; // 기본 권한 모드: .claude/settings.json의 허용 목록만 (acceptEdits는 쓰지 않음)
 
   let finished = false;
   let timer = null;

@@ -41,9 +41,9 @@ export function markUploaded(projectId, url) {
 }
 
 cliMain(import.meta.url, ({ pos }) => {
-  const [cmd, id, url] = pos;
+  const [cmd, id] = pos;
   if (cmd === 'add') return { video: addVideo(id) };
-  if (cmd === 'uploaded') return { video: markUploaded(id, url ?? '') };
+  // 업로드 표시(markUploaded)는 대시보드만 한다 — 명령줄에는 없다
   if (cmd === 'list') return { videos: readHistory().videos.slice(-20) };
-  throw new Error('사용법: history.mjs add <id> | uploaded <id> <url> | list');
+  throw new Error('사용법: history.mjs add <id> | list');
 });

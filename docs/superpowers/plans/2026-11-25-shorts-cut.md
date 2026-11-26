@@ -1,5 +1,7 @@
 # 분해 쇼츠(shorts-cut) Implementation Plan
 
+> **2026-11-26: 허락 증거 파일 기능은 사용자 결정으로 제거됨** — 아래의 증거 파일(evidence) 관련 단계는 더 이상 맞지 않습니다. 설계 문서 6.1절·9절 참고.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 허락받은 해외 영상 링크를 받아 번역 자막 + 겹치지 않는 해설을 입힌 한국어 쇼츠를 만들고, 전용 대시보드에서 승인하면 이 채널에 업로드하는 Claude Code 기반 시스템을 새 저장소에 만든다.

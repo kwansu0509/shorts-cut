@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { projectDir, writeJsonAtomic, cliMain } from './lib/paths.mjs';
+import { root, projectDir, readJson, writeJsonAtomic, cliMain } from './lib/paths.mjs';
 import { spawnProgram } from './lib/proc.mjs';
 import { setStage, initStatus } from './status.mjs';
 import { getCreator, checkPermission } from './creators.mjs';
@@ -21,7 +21,18 @@ export function parseVideoId(url) {
   return id;
 }
 
-/** ytdlp 옵션은 인자가 붙은 명령 문자열도 허용: 공백으로 단순 분리 (경로에 공백이 있으면 안 됨) */
+/**
+ * yt-dlp 프로그램: config/source.json의 "ytdlp" (파일이 없으면 'yt-dlp').
+ * 명령줄 옵션으로는 받지 않는다 — 허용된 명령으로 아무 프로그램이나 실행하는 우회를 막기 위해.
+ */
+export function ytdlpCommand() {
+  const f = path.join(root(), 'config', 'source.json');
+  if (!fs.existsSync(f)) return 'yt-dlp';
+  const v = readJson(f).ytdlp;
+  return typeof v === 'string' && v.trim() ? v : 'yt-dlp';
+}
+
+/** ytdlp 값은 인자가 붙은 명령 문자열도 허용: 공백으로 단순 분리 (경로에 공백이 있으면 안 됨) */
 function splitCmd(cmd) {
   const [bin, ...lead] = String(cmd).trim().split(/\s+/);
   return { bin, lead };
@@ -39,7 +50,7 @@ function run(ytdlp, args) {
   });
 }
 
-export async function fetchInfo(url, { ytdlp = 'yt-dlp' } = {}) {
+export async function fetchInfo(url, { ytdlp = ytdlpCommand() } = {}) {
   parseVideoId(url);
   const out = await run(ytdlp, ['-J', '--no-playlist', '--', url]);
   const j = JSON.parse(out);
@@ -52,7 +63,7 @@ export async function fetchInfo(url, { ytdlp = 'yt-dlp' } = {}) {
   };
 }
 
-export async function prepareSource(id, url, { ytdlp = 'yt-dlp' } = {}) {
+export async function prepareSource(id, url, { ytdlp = ytdlpCommand() } = {}) {
   parseVideoId(url); // 옵션 주입 방지: 유튜브 링크가 아니면 yt-dlp를 부르지 않는다
   const dir = projectDir(id);
   if (!fs.existsSync(path.join(dir, 'status.json'))) initStatus(id, { url });
@@ -77,7 +88,10 @@ export async function prepareSource(id, url, { ytdlp = 'yt-dlp' } = {}) {
 }
 
 cliMain(import.meta.url, async ({ pos, opts }) => {
+  if ('ytdlp' in opts) throw new Error('--ytdlp 옵션은 쓸 수 없습니다 — yt-dlp 위치는 config/source.json의 "ytdlp"에 적습니다');
+  const extra = Object.keys(opts);
+  if (extra.length) throw new Error(`알 수 없는 옵션: --${extra.join(', --')}`);
   const [id, url] = pos;
-  if (!id || !url) throw new Error('사용법: source.mjs <프로젝트ID> <유튜브링크> [--ytdlp "명령"]');
-  return { source: await prepareSource(id, url, { ytdlp: opts.ytdlp ?? 'yt-dlp' }) };
+  if (!id || !url) throw new Error('사용법: source.mjs <프로젝트ID> <유튜브링크>');
+  return { source: await prepareSource(id, url) };
 });

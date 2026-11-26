@@ -59,7 +59,8 @@ test('원작자 등록 → source … metadata 까지 도구만으로 실행 →
 
   assert.equal(tool('status.mjs', 'newid', URL_).video_id, 'dQw4w9WgXcQ');
   tool('status.mjs', 'init', ID, '--url', URL_);
-  tool('source.mjs', ID, URL_, '--ytdlp', `node ${path.join(FIX, 'fake-ytdlp-long.mjs')}`);
+  wj(path.join(root, 'config', 'source.json'), { ytdlp: `node ${path.join(FIX, 'fake-ytdlp-long.mjs')}` });
+  tool('source.mjs', ID, URL_);
   tool('transcribe.mjs', ID);
   staff('translation', 'translation.json', '03_translation.json', 'translation');
   staff('candidates', 'candidates.json', '04_candidates.json', 'candidates');

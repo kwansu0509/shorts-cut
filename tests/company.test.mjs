@@ -124,7 +124,7 @@ test('settings: 허용·차단 목록이 정확히 승인된 것', () => {
   const s = JSON.parse(R('.claude/settings.json'));
   assert.deepEqual([...s.permissions.allow].sort(), [
     ...ALLOWED_TOOLS.flatMap((t) => [`Bash(node tools/${t}.mjs:*)`, `Bash(node tools/${t}.mjs *)`]),
-    'Bash(python tools/transcribe.py*)', 'Edit(projects/**)', 'Write(projects/**)',
+    'Edit(projects/**)', 'Write(projects/**)',
   ].sort());
   assert.ok(!s.permissions.allow.some((a) => /tools\/\*|upload-youtube|auth-youtube/.test(a)), '넓은 허용·업로드 허용 없음');
   assert.deepEqual([...s.permissions.deny].sort(), [
@@ -133,6 +133,8 @@ test('settings: 허용·차단 목록이 정확히 승인된 것', () => {
     'Write(.approvals/**)', 'Edit(.approvals/**)', 'Read(.approvals/**)',
     'Write(projects/*/status.json)', 'Edit(projects/*/status.json)',
     'Write(projects/*/09_upload.json)', 'Edit(projects/*/09_upload.json)',
+    // 프로그램·설정·권한 파일은 고치지 못한다 (고친 뒤 허용된 명령으로 실행하는 우회 방지)
+    ...['tools/**', 'dashboard/**', 'config/**', '.claude/**', 'schemas/**', 'package.json', 'package-lock.json'].flatMap((p) => [`Write(${p})`, `Edit(${p})`]),
   ].sort());
 });
 
@@ -160,4 +162,10 @@ test('지침은 status.json·09_upload.json·승인 기록을 직접 쓰라고 �
 
 test('.gitignore에 .approvals/', () => {
   assert.ok(R('.gitignore').split(/\r?\n/).includes('.approvals/'));
+});
+
+test('대시보드 이어가기와 지침은 acceptEdits를 쓰지 않는다, CLI는 프로그램 옵션을 받지 않는다', () => {
+  for (const f of ['dashboard/runner.mjs', SKILL, 'README.md']) assert.doesNotMatch(R(f), /--permission-mode\s+acceptEdits/, f);
+  assert.doesNotMatch(R('tools/source.mjs'), /opts\.ytdlp/);
+  for (const d of DOCS) assert.doesNotMatch(R(d), /--ytdlp|history\.mjs uploaded|transcribe\.py/, d);
 });

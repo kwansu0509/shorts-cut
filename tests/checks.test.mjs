@@ -50,7 +50,7 @@ test('ratio 낮음은 경고만, 승인 가능', async () => {
   assert.deepEqual(canApprove(id), { ok: true, reasons: [] });
 });
 
-test('증거 파일이 없어도 차단하지 않음, 허락 차단은 checkPermission에서만', async () => {
+test('허락 차단은 checkPermission 결과로만: 다운로드·편집 허락 체크를 끄면 차단', async () => {
   const { id } = await setup({ voiceSec: 3 });
   assert.deepEqual(autoChecks(id).blocks, []);
   saveCreator({ channel_id: CH, channel_name: '채널', channel_url: 'u', download_edit_permitted: false, scope: 'all' });
@@ -113,4 +113,15 @@ test('mock 자막·음성으로 만든 영상은 차단 (SHORTS_ALLOW_MOCK=1이�
   } finally {
     if (prev === undefined) delete process.env.SHORTS_ALLOW_MOCK; else process.env.SHORTS_ALLOW_MOCK = prev;
   }
+});
+
+test('history CLI: uploaded 명령은 없다 (대시보드만 markUploaded)', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { root, id } = await setup();
+  addVideo(id);
+  let out;
+  try { out = execFileSync(process.execPath, ['tools/history.mjs', 'uploaded', id, 'https://youtube.com/shorts/x'], { encoding: 'utf8', env: { ...process.env, SHORTS_ROOT: root } }); }
+  catch (e) { out = e.stdout; }
+  assert.equal(JSON.parse(out.trim().split('\n').pop()).ok, false);
+  assert.ok(!readHistory().videos.find((v) => v.project_id === id)?.url, '업로드 표시 안 됨');
 });

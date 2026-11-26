@@ -9,3 +9,4 @@ out/
 config/tts.json
 config/whisper.json
 .approvals/
+config/source.json

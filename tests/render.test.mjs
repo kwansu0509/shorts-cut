@@ -75,3 +75,10 @@ test('다시 쓰기가 남아 있으면 렌더하지 않고 failed', async () =>
   assert.equal(st.readStatus('p1').stages.render.state, 'failed');
   assert.ok(!fs.existsSync(path.join(P, '07_render', 'final.mp4')));
 });
+
+test('CLI --preset은 x264 프리셋 이름만 받는다 (다른 값은 ffmpeg에 넘기지 않음)', () => {
+  const run = (p) => { try { return JSON.parse(execFileSync(process.execPath, ['tools/render.mjs', 'nope1', '--preset', p], { encoding: 'utf8', env: process.env })); } catch (e) { return JSON.parse(e.stdout.trim().split('\n').pop()); } };
+  const r = run('fast & calc');
+  assert.equal(r.ok, false);
+  assert.match(r.error, /--preset은 .*중 하나/);
+});

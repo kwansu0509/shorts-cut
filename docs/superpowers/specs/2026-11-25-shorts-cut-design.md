@@ -119,3 +119,13 @@ Whisper를 CPU로 돌리므로 GPU를 쓰는 것은 공유 Qwen3 TTS 서버뿐�
 - 해설 비중 계산 방식 세부, 유사도 계산 방식
 - 렌더 도구: **ffmpeg만 사용(빌더 결정)**. 이유: 원본 클립 + 흐린 배경 + 자막 + 해설 문구 + 덕킹 + 정지 화면은 ffmpeg 필터와 ASS 자막으로 충분하고, Remotion·브라우저 의존성을 없애 설치와 테스트가 단순해짐
 - 테스트 구성(클래식 저장소처럼 `node --test`, 윈도우 CI)
+
+## 9. 2026-11-26 변경 메모 (업로드 승인 우회 막기)
+
+- **2026-11-26 사용자 결정: 증거 파일 기능 제거** (5절·6.1절 참고).
+- **2026-11-26: 승인 기록 위치.** 대시보드 [승인]의 확인값 sha256과 승인 시각은 `projects/<id>/approval.json`이 아니라 저장소 루트의 `.approvals/<id>.json`에 쓴다(git 제외). 업로드 도구는 이 파일만 본다. 상태 `uploading` + 확인값(환경변수로만 전달) 검사는 그대로.
+- **2026-11-26: 권한 차단(deny).** `.approvals/**` 읽기·쓰기·고치기, `projects/*/status.json`·`projects/*/09_upload.json` 쓰기·고치기, `tools/**`·`dashboard/**`·`config/**`·`.claude/**`·`schemas/**`·`package.json`·`package-lock.json` 쓰기·고치기. `python tools/transcribe.py` 직접 실행 허용은 뺐다(`transcribe.mjs`가 부른다).
+- **2026-11-26: 상태 CLI.** `status.mjs project`는 `uploading`·`uploaded`를 거절한다("업로드 상태는 대시보드만 바꿀 수 있습니다"). 대시보드는 모듈 함수로 바꾼다. `history.mjs uploaded` 명령도 없앴다(대시보드만 `markUploaded`).
+- **2026-11-26: 프로그램 옵션 없음.** `source.mjs`는 `--ytdlp`를 받지 않는다. yt-dlp 위치는 `config/source.json`의 `ytdlp`(없으면 `yt-dlp`).
+- **2026-11-26: 이어가기 권한 모드.** 대시보드는 `claude -p`를 `--permission-mode acceptEdits` 없이 기본 모드로 실행한다. 권한 때문에 멈추면 "이어가기 실패"가 되고 `/cut resume <id>` 안내가 붙는다.
+- 이 차단들은 Claude Code가 deny 규칙을 지킨다는 전제에 기댄다 [추정]. PC에서 README "PC에서 처음 확인할 것" 4·5번으로 확인한다.

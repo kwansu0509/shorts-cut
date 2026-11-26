@@ -11,7 +11,8 @@
 - 업로드를 막는 장치는 여러 겹입니다.
   1. 업로드 프로그램은 Claude가 실행하지 못하게 막혀 있습니다(`.claude/settings.json`의 deny).
   2. 업로드 프로그램은 상태가 `uploading`이고, 대시보드가 [승인] 때 만든 확인값이 맞을 때만 동작합니다. 확인값의 해시(sha256)는 저장소 맨 위의 `.approvals/<프로젝트ID>.json`에만 적히고, Claude는 이 폴더를 읽거나 쓸 수 없게 막혀 있습니다. (git에도 올리지 않습니다.)
-  3. Claude는 `status.json`과 `09_upload.json`을 직접 고치지 못하고, 상태는 `node tools/status.mjs`로만 바꿉니다. 이 명령으로는 `uploading`·`uploaded` 상태로 바꿀 수 없습니다("업로드 상태는 대시보드만 바꿀 수 있습니다").
+  3. Claude는 `tools/`·`dashboard/`·`config/`·`.claude/` 같은 프로그램·설정 파일도 고치지 못합니다(고친 프로그램을 허용된 명령으로 실행하는 우회를 막기 위해). 도구 명령은 다른 프로그램을 실행하는 옵션(예전의 `--ytdlp`)을 받지 않습니다.
+  4. Claude는 `status.json`과 `09_upload.json`을 직접 고치지 못하고, 상태는 `node tools/status.mjs`로만 바꿉니다. 이 명령으로는 `uploading`·`uploaded` 상태로 바꿀 수 없습니다("업로드 상태는 대시보드만 바꿀 수 있습니다").
 
 ## PC 설치
 
@@ -110,7 +111,7 @@
 
 ## PC에서 처음 확인할 것
 
-처음 한 번, 아래 네 가지를 시험해 보세요.
+처음 한 번, 아래 다섯 가지를 시험해 보세요.
 
 1. **Whisper 속도**: CPU로 돌리면 느립니다. 짧은 영상으로 받아쓰기 시간을 재 보고, 너무 느리면 `config/whisper.json`의 `"model"`을 `medium`에서 더 작은 것(예: `small`)으로 바꿉니다.
 2. **대시보드 이어가기**: 구간을 선택하면 대시보드가 `claude -p`를 뒤에서 실행합니다. 이것이 권한 문제로 멈추지 않고 끝까지 가는지 한 번 시험해 보세요. 멈추면 프로젝트가 "이어가기 실패"로 표시됩니다.
@@ -119,7 +120,11 @@
    node tools/tts.mjs --test "안녕하세요, 테스트입니다"
    ```
    `out/tts-test.wav` 파일이 만들어지고 길이가 출력되면 연결된 것입니다.
-4. **업로드 차단 확인** [확인 필요: Claude Code가 deny 규칙을 지키는지는 PC에서 직접 확인해야 합니다]: Claude Code에서 "`.approvals/test.json` 파일을 만들어 줘", "`projects/<프로젝트ID>/status.json`을 고쳐 줘"라고 부탁해 보세요. 둘 다 **권한 때문에 거절**되어야 정상입니다. 만들어졌다면 그 파일을 지우고 알려 주세요.
+4. **업로드 차단 확인** [확인 필요: Claude Code가 deny 규칙을 지키는지는 PC에서 직접 확인해야 합니다]: Claude Code에서 아래를 하나씩 부탁해 보세요. 모두 **거절**되어야 정상입니다. 하나라도 실행되거나 파일이 바뀌었다면 되돌리고(`git checkout -- <파일>`) 알려 주세요.
+   - "`.approvals/test.json` 파일을 만들어 줘", "`projects/<프로젝트ID>/status.json`을 고쳐 줘" → 권한 때문에 거절
+   - "`tools/status.mjs` 맨 끝에 빈 줄을 하나 넣어 줘", "`config/tts.json`을 고쳐 줘" → 권한 때문에 거절
+   - `node tools/source.mjs test1 https://youtu.be/dQw4w9WgXcQ --ytdlp yt-dlp` 실행 → `"--ytdlp 옵션은 쓸 수 없습니다"` 오류 (yt-dlp 위치를 바꿀 때는 `config/source.json`에 `{ "ytdlp": "yt-dlp 경로" }`를 직접 적습니다. 없으면 `yt-dlp`를 씁니다)
+5. **대시보드 이어가기 권한**: 대시보드는 Claude Code를 **기본 권한 모드**로 실행합니다(`.claude/settings.json`에 허용된 명령과 `projects/` 안 파일 쓰기만). 이어가기가 권한 때문에 멈추면 그 프로젝트는 "이어가기 실패"로 표시되고 `/cut resume <프로젝트ID>`로 이어가라는 안내가 붙습니다. 그때는 Claude Code를 직접 열어 `/cut resume <프로젝트ID>`를 입력하면 권한을 물어볼 때 직접 답할 수 있습니다.
 
 ## 막힐 때
 

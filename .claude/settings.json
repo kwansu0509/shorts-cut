@@ -21,7 +21,6 @@
       "Bash(node tools/tts.mjs *)",
       "Bash(node tools/validate.mjs:*)",
       "Bash(node tools/validate.mjs *)",
-      "Bash(python tools/transcribe.py*)",
       "Edit(projects/**)",
       "Write(projects/**)"
     ],
@@ -35,7 +34,21 @@
       "Write(projects/*/status.json)",
       "Edit(projects/*/status.json)",
       "Write(projects/*/09_upload.json)",
-      "Edit(projects/*/09_upload.json)"
+      "Edit(projects/*/09_upload.json)",
+      "Write(tools/**)",
+      "Edit(tools/**)",
+      "Write(dashboard/**)",
+      "Edit(dashboard/**)",
+      "Write(config/**)",
+      "Edit(config/**)",
+      "Write(.claude/**)",
+      "Edit(.claude/**)",
+      "Write(schemas/**)",
+      "Edit(schemas/**)",
+      "Write(package.json)",
+      "Edit(package.json)",
+      "Write(package-lock.json)",
+      "Edit(package-lock.json)"
     ]
   }
 }

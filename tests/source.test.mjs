@@ -54,3 +54,29 @@ test('옵션처럼 보이는 링크는 yt-dlp 호출 없이 거부', async () =>
   await assert.rejects(fetchInfo('--exec x', { ytdlp: spy }), /유튜브 영상 링크가 아닙니다/);
   assert.ok(!fs.existsSync(marker));
 });
+
+test('CLI: --ytdlp 같은 프로그램 옵션은 거절하고 실행하지 않음', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const root = tempRoot();
+  const marker = path.join(root, 'called');
+  const spy = `node -e require('fs').writeFileSync(${JSON.stringify(marker)},'x')`;
+  let out;
+  try { out = execFileSync(process.execPath, ['tools/source.mjs', 'p9', URL, '--ytdlp', spy], { encoding: 'utf8', env: process.env }); }
+  catch (e) { out = e.stdout; }
+  const j = JSON.parse(out.trim().split('\n').pop());
+  assert.equal(j.ok, false);
+  assert.match(j.error, /--ytdlp 옵션은 쓸 수 없습니다/);
+  assert.ok(!fs.existsSync(marker), '프로그램을 실행하지 않음');
+  assert.ok(!fs.existsSync(path.join(root, 'projects', 'p9')), '프로젝트도 만들지 않음');
+});
+test('yt-dlp 프로그램은 config/source.json에서 (없으면 yt-dlp)', async () => {
+  const { ytdlpCommand } = await import('../tools/source.mjs');
+  const root = tempRoot();
+  assert.equal(ytdlpCommand(), 'yt-dlp');
+  fs.mkdirSync(path.join(root, 'config'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'config', 'source.json'), JSON.stringify({ ytdlp: FAKE }));
+  assert.equal(ytdlpCommand(), FAKE);
+  saveCreator({ channel_id: CH, channel_name: '테스트 채널', download_edit_permitted: true });
+  const src = await prepareSource('p4', URL); // 옵션 없이 config의 프로그램을 쓴다
+  assert.equal(src.video_id, 'dQw4w9WgXcQ');
+});
